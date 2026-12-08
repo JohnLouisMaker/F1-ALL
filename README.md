@@ -1,42 +1,28 @@
 # F1 Race Control — Painel de Pistas
 
-Painel interativo de Fórmula 1 em módulos ES (sem build): escolha a pista,
-veja o traçado real visto de cima e as bolinhas das equipes correndo. Sessões
+Painel interativo de Fórmula 1 em **React + TypeScript + Vite**: escolha a pista, veja o
+traçado real visto de cima e as bolinhas das equipes correndo. Sessões
 TL1, TL2, TL3, Qualy, Sprint e Corrida, com ajuste de força de equipes e
-pilotos, clima, safety car e agentes de IA decidindo estratégia e pits.
+pilotos.
 
 ![Preview](preview.png)
 
-## Como abrir
+## Como rodar
 
-Não precisa de build nem de Node, mas precisa de um servidor local: o projeto
-usa módulos ES nativos, e abrir o `index.html` direto pelo arquivo não
-funciona (o navegador bloqueia os imports).
+Precisa do Node 18+ instalado.
 
 ```bash
-python3 -m http.server 8000
-# http://localhost:8000
+npm install
+npm run dev
+# http://localhost:5173
 ```
 
-Na mesma rede, o celular abre pelo IP da máquina na porta 8000.
-
-## Ambiente de desenvolvimento isolado
-
-O repositório inclui uma configuração de Dev Container para VS Code e GitHub
-Codespaces. Abra o projeto em um Codespace ou, no VS Code com Docker e a
-extensão Dev Containers, execute **Dev Containers: Reopen in Container**.
-O ambiente usa um contêiner dedicado com o usuário sem privilégios `vscode`,
-encaminha a porta `8000` e abre a aplicação quando ela estiver disponível.
-
-Dentro do contêiner, inicie o servidor local:
+Para gerar a versão de produção:
 
 ```bash
-python3 -m http.server 8000 --bind 0.0.0.0
+npm run build
+npm run preview
 ```
-
-O projeto é estático e não requer dependências adicionais. Como o navegador
-recebe o código-fonte, não coloque senhas, tokens ou outras credenciais em
-`index.html` nem em arquivos publicados.
 
 ## Funcionalidades
 
@@ -48,12 +34,12 @@ recebe o código-fonte, não coloque senhas, tokens ou outras credenciais em
   (tempo ou voltas atrás) e melhor volta (roxa para a melhor geral).
 - **Corrida completa**: largada em grid, pneus macio/médio/duro, desgaste,
   pit stops, ar sujo e abandonos.
-- **Clima**: seco, nublado ou chuva, mudando durante a sessão — afeta o ritmo
-  e o desgaste dos pneus. A condição aparece no selo ao lado da pista.
-- **Safety car e VSC**: abandonos podem neutralizar a prova; o pelotão se
-  reagrupa atrás do safety car e o pit fica mais barato nesse período.
-- **Agentes de IA**: estratégia (stints e compostos), pit (janela de parada),
-  ultrapassagem/DRS e diretor de prova (bandeiras, safety car e VSC).
+- **Clima**: seco, nublado ou chuva durante a sessão, afetando ritmo e desgaste.
+- **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
+- **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
+  ultrapassagens.
+- **Agentes de IA**: estratégia (stints e compostos), pit (janela ideal) e diretor
+  de prova (bandeiras e neutralizações).
 - **Força das equipes e pilotos**: slider de carro + slider por piloto
   (22 pilotos, 11 equipes) e presets _Padrão 2026_, _Equilíbrio_,
   _Aleatório_ e _Inverter grid_. Preferências salvas no `localStorage`.
@@ -79,53 +65,50 @@ recebe o código-fonte, não coloque senhas, tokens ou outras credenciais em
 
 ```
 f1-race-control/
-├── index.html    # casca fina: markup + CSS, carrega src/app/app.js
-├── preview.png   # captura de tela
+├── index.html            # casca da Vite (carrega src/main.tsx)
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+├── preview.png           # captura de tela
 ├── README.md
-├── .gitignore    # ignora segredos e arquivos locais
-├── .devcontainer/
-│   └── devcontainer.json  # ambiente VS Code / Codespaces
 └── src/
-    ├── app/
-    │   ├── app.js         # entrada (módulo ES)
-    │   └── controller.js  # orquestra pista, sessão, controles e loop
-    ├── data/
-    │   ├── tracks.js      # 24 traçados (de tracks.json)
-    │   ├── teams.js       # equipes, pilotos, sessões e pontos
-    │   └── sessions.js    # sessões (SES, SES_META)
-    ├── simulation/
-    │   ├── engine.js      # estado da sessão, ritmo, voltas
-    │   ├── race.js        # montagem da sessão (grid, carros)
-    │   ├── tyres.js       # compostos: ritmo e desgaste
-    │   ├── weather.js     # clima durante a sessão
-    │   └── events.js      # abandonos, safety car e VSC
-    ├── ai/
-    │   ├── strategy-agent.js    # stints e compostos
-    │   ├── pit-agent.js         # janela de pit
-    │   ├── overtaking-agent.js  # DRS e ultrapassagens
-    │   └── race-director.js     # bandeiras, safety car e VSC
-    ├── ui/
-    │   ├── canvas-renderer.js   # desenho da pista
-    │   ├── timing-tower.js      # torre de tempos e resultados
-    │   └── controls.js          # equipes, presets, nomes editáveis
-    └── services/
-        └── storage.js     # localStorage ("f1rc:*")
+    ├── main.tsx          # entrada React
+    ├── App.tsx           # orquestração: init, loop, atalhos, layout
+    ├── index.css         # tema claro/escuro e layout
+    ├── types.ts          # tipos compartilhados
+    ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
+    │                     # Controls, TrackFacts, WeatherBadge
+    ├── data/             # tracks.ts, teams.ts, sessions.ts
+    ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
+    │                     # events.ts, derived.ts, simBus.ts
+    ├── ai/               # strategy-agent.ts, pit-agent.ts,
+    │                     # overtaking-agent.ts, race-director.ts
+    ├── ui/               # canvas-renderer.ts
+    ├── hooks/            # useSimTick.ts
+    └── services/         # storage.ts (localStorage "f1rc:*")
 ```
+
+## Preferências salvas
+
+As preferências (pista, sessão, velocidade, tema, força e **nomes** de equipes
+e pilotos) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
+versão anterior em JavaScript puro, então os ajustes de quem já usava o painel
+continuam valendo.
 
 ## Dados e modelo
 
 - Traçados: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits)
   (dados abertos, licença ODbL). Os arquivos GeoJSON foram reprojetados
   (lon/lat → metros), reamostrados por distância de arco e normalizados em
-  `src/data/tracks.js` (convertidos do antigo `tracks.json`).
+  `src/data/tracks.ts`.
 - Tempos de volta de referência ("pole") são valores aproximados usados como
   base do modelo.
 - **A simulação é simplificada**: tempos, gaps e resultados são estimativas,
   não dados oficiais da F1.
 
-## Ideias para evoluir
+## Histórico
 
-- [ ] Comparador de estratégias de pneus
-- [ ] Gráfico de evolução de posições volta a volta
-- [ ] Exportar resultado em CSV/JSON
-- [ ] Modo campeonato somando pontos entre etapas
+- v1: arquivo único `index.html` + `tracks.json`.
+- v2: refactor para módulos ES (`src/`, sem build).
+- v3 (esta): rebuild em **React + Vite + TypeScript**. A versão modular v2 está
+  guardada na branch `backup/modular-2026-12-08`.

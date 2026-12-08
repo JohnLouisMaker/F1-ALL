@@ -1,0 +1,286 @@
+// Desenho da pista no canvas: traçado, setores, carros, nomes e largada.
+// Imperativo (fora do React): o loop da simulação chama draw() a cada frame.
+// O canvas é ligado pelo componente TrackCanvas via bindCanvas().
+import { S, clamp } from "../simulation/engine";
+import { SES_META } from "../data/teams";
+import type { Car } from "../types";
+
+// Opções de desenho, controladas pelos checkboxes de "nomes" e "setores".
+export const uiFlags = { showNames: true, showSectors: true };
+
+let cv: HTMLCanvasElement | null = null;
+let g: CanvasRenderingContext2D | null = null;
+
+export function bindCanvas(el: HTMLCanvasElement | null): void {
+  cv = el;
+  g = el ? el.getContext("2d") : null;
+}
+
+export function resizeCanvas(): void {
+  if (!cv || !g) return;
+  const rect = cv.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  S.W = rect.width;
+  S.H = rect.height;
+  cv.width = Math.max(1, Math.round(rect.width * dpr));
+  cv.height = Math.max(1, Math.round(rect.height * dpr));
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+let map = { sx: 1, sy: 1, ox: 0, oy: 0 };
+
+export function fitTrack(): void {
+  const t = S.track;
+  const W = S.W;
+  const H = S.H;
+  const pad = clamp(Math.min(W, H) * (W < 600 ? 0.155 : 0.11), 16, 64);
+  const aw = Math.max(10, W - pad * 2);
+  const ah = Math.max(10, H - pad * 2);
+  let sx = aw / t.w;
+  let sy = ah / t.h;
+  const m = Math.min(sx, sy);
+  sx = Math.min(sx, m * 1.45);
+  sy = Math.min(sy, m * 1.45);
+  map = { sx, sy, ox: (W - t.w * sx) / 2, oy: (H - t.h * sy) / 2 };
+}
+
+export const px = (p: [number, number]): number => map.ox + p[0] * map.sx;
+export const py = (p: [number, number]): number => map.oy + p[1] * map.sy;
+
+export function ptAt(f: number): [number, number] {
+  const pts = S.track.pts;
+  const n = pts.length;
+  const x = (((f % 1) + 1) % 1) * n;
+  const i = Math.floor(x) % n;
+  const a = pts[i];
+  const b = pts[(i + 1) % n];
+  const u = x - Math.floor(x);
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+}
+
+export function tangentAt(f: number): [number, number] {
+  const a = ptAt(f - 0.002);
+  const b = ptAt(f + 0.002);
+  const dx = (b[0] - a[0]) * map.sx;
+  const dy = (b[1] - a[1]) * map.sy;
+  const l = Math.hypot(dx, dy) || 1;
+  return [dx / l, dy / l];
+}
+
+export function strokePath(ctx: CanvasRenderingContext2D): void {
+  const pts = S.track.pts;
+  ctx.beginPath();
+  ctx.moveTo(px(pts[0]), py(pts[0]));
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(px(pts[i]), py(pts[i]));
+  ctx.closePath();
+}
+
+export function draw(): void {
+  if (!cv || !g) return;
+  const ctx = g;
+  const W = S.W;
+  const H = S.H;
+  if (!W) return;
+  fitTrack();
+  ctx.clearRect(0, 0, W, H);
+
+  const cssv = getComputedStyle(document.documentElement);
+  const cTrack = cssv.getPropertyValue("--track").trim();
+  const cEdge = cssv.getPropertyValue("--edge").trim();
+  const cTxt = cssv.getPropertyValue("--tx").trim();
+  const cAc = cssv.getPropertyValue("--ac").trim();
+  const cMu = cssv.getPropertyValue("--mu").trim();
+
+  const lw = clamp(W / 78, 9, 18);
+
+  // grid de fundo
+  ctx.save();
+  ctx.strokeStyle = cssv.getPropertyValue("--grid").trim();
+  ctx.lineWidth = 1;
+  const step = 34;
+  ctx.beginPath();
+  for (let x = step; x < W; x += step) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+  }
+  for (let y = step; y < H; y += step) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // pista
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  strokePath(ctx);
+  ctx.strokeStyle = cEdge;
+  ctx.lineWidth = lw * 1.62;
+  ctx.globalAlpha = 0.55;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = cTrack;
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  ctx.strokeStyle = cEdge;
+  ctx.lineWidth = Math.max(1, lw * 0.14);
+  ctx.globalAlpha = 0.35;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // setores
+  if (uiFlags.showSectors) {
+    [1 / 3, 2 / 3].forEach((f) => {
+      const p = ptAt(f);
+      const t = tangentAt(f);
+      const n: [number, number] = [-t[1], t[0]];
+      const L = lw * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(px(p) - n[0] * L, py(p) - n[1] * L);
+      ctx.lineTo(px(p) + n[0] * L, py(p) + n[1] * L);
+      ctx.strokeStyle = cMu;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  // setas de sentido
+  [0.12, 0.37, 0.62, 0.87].forEach((f) => {
+    const p = ptAt(f);
+    const t = tangentAt(f);
+    const x = px(p);
+    const y = py(p);
+    const a = Math.atan2(t[1], t[0]);
+    const s = lw * 0.62;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(s, 0);
+    ctx.lineTo(-s * 0.6, s * 0.55);
+    ctx.lineTo(-s * 0.6, -s * 0.55);
+    ctx.closePath();
+    ctx.fillStyle = cTxt;
+    ctx.globalAlpha = 0.28;
+    ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  });
+
+  // linha de largada / chegada (xadrez)
+  {
+    const p = ptAt(0);
+    const t = tangentAt(0);
+    const a = Math.atan2(t[1], t[0]);
+    const cell = lw * 0.34;
+    const cols = 4;
+    const rows = 2;
+    ctx.save();
+    ctx.translate(px(p), py(p));
+    ctx.rotate(a);
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? "#f4f4f8" : "#16161e";
+        ctx.fillRect((r - rows / 2) * cell, (c - cols / 2) * cell, cell, cell);
+      }
+    ctx.restore();
+  }
+
+  // carros
+  const showNames = uiFlags.showNames;
+  const r = clamp(lw * 0.52, 4.5, 8.5);
+  const center: [number, number] = [W / 2, H / 2];
+  const labelRects: number[][] = [];
+  // carros que já terminaram ficam estacionados lado a lado na linha de chegada
+  const fins = S.cars.filter((c) => c.fin).sort((a, b) => (a.finishTime ?? 0) - (b.finishTime ?? 0));
+  const sfP = ptAt(0);
+  const sfT = tangentAt(0);
+  const sfN: [number, number] = [-sfT[1], sfT[0]];
+  const finPos = new Map<Car, number>();
+  fins.forEach((c, i) => finPos.set(c, (i - (fins.length - 1) / 2) * 3.4));
+  const cars = [...S.cars].sort((a, b) => {
+    if (a.fin && !b.fin) return -1;
+    if (b.fin && !a.fin) return 1;
+    return a.p - b.p;
+  });
+  for (const c of cars) {
+    if (c.retired) continue;
+    if (c.p < 0 && S.type !== "race") continue;
+    let f = c.p;
+    if (f < 0) f = f - Math.floor(f);
+    let x: number;
+    let y: number;
+    if (c.fin && finPos.has(c)) {
+      x = px(sfP) + sfN[0] * (finPos.get(c) ?? 0) * 3.4;
+      y = py(sfP) + sfN[1] * (finPos.get(c) ?? 0) * 3.4;
+    } else {
+      const p = ptAt(f);
+      x = px(p);
+      y = py(p);
+    }
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const isLeader = !c.fin && S.cars.some((o) => o !== c && !o.retired && !o.fin && o.p > c.p) === false;
+
+    // halo
+    ctx.beginPath();
+    ctx.arc(x, y, r + 2.6, 0, 7);
+    ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = c.col;
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = isLeader ? "#ffffff" : "rgba(0,0,0,.55)";
+    ctx.stroke();
+    if (isLeader && S.type === "race") {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 4.5, 0, 7);
+      ctx.strokeStyle = c.col;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (showNames && !(c.fin && finPos.has(c))) {
+      const t = tangentAt(f);
+      let n: [number, number] = [-t[1], t[0]];
+      if ((x - center[0]) * n[0] + (y - center[1]) * n[1] < 0) n = [-n[0], -n[1]];
+      const off = r + 9;
+      const lx = x + n[0] * off;
+      const ly = y + n[1] * off;
+      ctx.font = "700 9.5px ui-monospace,monospace";
+      const w = ctx.measureText(c.code).width + 8;
+      const bx = clamp(n[0] >= 0 ? lx : lx - w, 3, W - w - 3);
+      const by = clamp(ly, 10, H - 10);
+      const rect = [bx - 1, by - 8.5, w + 2, 17];
+      const hit = labelRects.some(
+        (rr) =>
+          !(rect[0] + rect[2] < rr[0] || rect[0] > rr[0] + rr[2] || rect[1] + rect[3] < rr[1] || rect[1] > rr[1] + rr[3]),
+      );
+      if (!hit) {
+        labelRects.push(rect);
+        ctx.fillStyle = "rgba(8,8,14,.78)";
+        ctx.beginPath();
+        ctx.roundRect(bx, by - 7.5, w, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(c.code, bx + 4, by + 0.5);
+      }
+    }
+  }
+
+  // marca d'água da sessão
+  ctx.font = "800 11px ui-monospace,monospace";
+  ctx.fillStyle = cAc;
+  ctx.globalAlpha = 0.5;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(SES_META[S.session].badge, W - 12, H - 12);
+  ctx.globalAlpha = 1;
+}
