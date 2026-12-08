@@ -67,6 +67,18 @@ npm run preview
   aparece no lugar da bolinha de cor na torre de tempos e na classificação
   final — por exemplo, o cavalo da Ferrari ao lado do nome do piloto. Os
   logos ficam salvos no navegador; os presets não mexem neles.
+- **Zoom livre na pista**: roda do mouse dá zoom ancorado no cursor
+  (0,25x a 8x), arrastar com o mouse ou o dedo move a pista, pinça no
+  toque dá zoom e duplo clique volta ao enquadramento. A barra flutuante
+  no rodapé da pista tem botões +/−, slider com a porcentagem, reset (⟲)
+  e os atalhos de nomes/setores. Qualquer ponto da pista pode ser trazido
+  ao centro da tela.
+- **Modo "só pista + HUD"**: o botão ⛶ Só pista na barra da pista (ou a
+  tecla `F`) esconde todo o resto — controles, equipes, direção de prova,
+  resultados, cabeçalho e rodapé — deixando na tela só a pista (ocupando
+  o espaço liberado) e a torre de tempos. Para sair, o botão flutuante
+  "✕ Sair da tela limpa", a tecla `F` ou `Esc`. Os atalhos de simulação
+  (espaço, R, 1–6) continuam funcionando nesse modo.
 - **Classificação final com pontos** (25-18-15-12-10-8-6-4-2-1 na corrida,
   8-7-6-5-4-3-2-1 na sprint).
 - Velocidade de 1x a 200x, "Simular tudo", pausar/reiniciar, tema claro/escuro,
@@ -74,12 +86,14 @@ npm run preview
 
 ### Atalhos
 
-| Tecla    | Ação             |
-| -------- | ---------------- |
-| `espaço` | iniciar / pausar |
-| `R`      | reiniciar        |
-| `←` `→`  | trocar de pista  |
-| `1`…`6`  | trocar de sessão |
+| Tecla    | Ação                    |
+| -------- | ----------------------- |
+| `espaço` | iniciar / pausar        |
+| `R`      | reiniciar               |
+| `←` `→`  | trocar de pista         |
+| `1`…`6`  | trocar de sessão        |
+| `F`      | só pista + HUD (liga/desliga) |
+| `Esc`    | sair do modo só pista + HUD |
 
 ## Estrutura
 

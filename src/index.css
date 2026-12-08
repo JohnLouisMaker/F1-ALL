@@ -1694,6 +1694,44 @@ kbd {
 .pit-wall > .results {
   grid-column: 1/-1;
 }
+
+/* ---------- modo "só pista + HUD" ---------- */
+.pit-wall.clean {
+  max-width: none;
+  padding: 8px;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+.pit-wall.clean .track-stage .cwrap,
+.pit-wall.clean .track-stage canvas {
+  height: calc(100vh - 18px) !important;
+}
+.clean-exit {
+  position: absolute;
+  z-index: 7;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(10, 10, 16, 0.78);
+  color: #fff;
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 7px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-theme="light"] .clean-exit {
+  background: rgba(255, 255, 255, 0.88);
+  color: #111;
+  border-color: rgba(0, 0, 0, 0.12);
+}
+.clean-exit:hover {
+  border-color: var(--ac);
+}
+
 @media (max-width: 1180px) {
   .pit-wall {
     grid-template-columns: 260px minmax(420px, 1fr);
@@ -1708,6 +1746,9 @@ kbd {
   .pit-wall {
     grid-template-columns: 1fr;
     padding: 8px;
+  }
+  .pit-wall.clean {
+    grid-template-columns: 1fr;
   }
   .timing-column {
     order: 2;

@@ -33,6 +33,8 @@ export default function App() {
   const [page, setPage] = useState<"race" | "teams">(
     window.location.hash === "#teams" ? "teams" : "race",
   );
+  // Modo "só pista + HUD": esconde todo o resto da tela.
+  const [clean, setClean] = useState(false);
 
   const resetSession = () => {
     reset();
@@ -165,6 +167,8 @@ export default function App() {
         e.preventDefault();
         api.togglePlay?.();
       } else if (e.key === "r" || e.key === "R") api.resetSession?.();
+      else if (e.key === "f" || e.key === "F") setClean((c) => !c);
+      else if (e.key === "Escape") setClean(false);
       else if (e.key === "ArrowRight") api.nextTrack?.();
       else if (e.key === "ArrowLeft") api.prevTrack?.();
       else if (/^[1-6]$/.test(e.key)) api.selectSession?.(SES[+e.key - 1]);
@@ -174,8 +178,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () =>
-      setPage(window.location.hash === "#teams" ? "teams" : "race");
+    const onHashChange = () => {
+      const teams = window.location.hash === "#teams";
+      setPage(teams ? "teams" : "race");
+      // O modo limpo só existe na página da corrida.
+      if (teams) setClean(false);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
@@ -198,49 +206,51 @@ export default function App() {
 
   return (
     <>
-      <header>
-        <div className="brand">
-          <div className="mark">F1</div>
-          <h1>
-            Race Control<small>Simulador de pista</small>
-          </h1>
-        </div>
-        <div className="head-sp"></div>
-        <div className="head-actions">
-          <button
-            className="nav-page"
-            onClick={() => {
-              window.location.hash = page === "teams" ? "" : "teams";
-            }}
-            title={
-              page === "teams"
-                ? "Voltar ao simulador"
-                : "Configurar equipes e pilotos"
-            }
-          >
-            {page === "teams" ? "← Corrida" : "⚙ Equipes"}
-          </button>
-          <span className={`live${liveOn ? " on" : ""}`} id="live">
-            <i></i>
-            <span id="liveTxt">{liveTxt}</span>
-          </span>
-          <button
-            className="ghost"
-            id="theme"
-            title="Alternar tema"
-            onClick={toggleTheme}
-          >
-            ◐
-          </button>
-        </div>
-      </header>
+      {!clean && (
+        <header>
+          <div className="brand">
+            <div className="mark">F1</div>
+            <h1>
+              Race Control<small>Simulador de pista</small>
+            </h1>
+          </div>
+          <div className="head-sp"></div>
+          <div className="head-actions">
+            <button
+              className="nav-page"
+              onClick={() => {
+                window.location.hash = page === "teams" ? "" : "teams";
+              }}
+              title={
+                page === "teams"
+                  ? "Voltar ao simulador"
+                  : "Configurar equipes e pilotos"
+              }
+            >
+              {page === "teams" ? "← Corrida" : "⚙ Equipes"}
+            </button>
+            <span className={`live${liveOn ? " on" : ""}`} id="live">
+              <i></i>
+              <span id="liveTxt">{liveTxt}</span>
+            </span>
+            <button
+              className="ghost"
+              id="theme"
+              title="Alternar tema"
+              onClick={toggleTheme}
+            >
+              ◐
+            </button>
+          </div>
+        </header>
+      )}
 
       {page === "teams" ? (
         <main className="teams-page">
           <TeamsPanel />
         </main>
       ) : (
-        <main className="pit-wall">
+        <main className={`pit-wall${clean ? " clean" : ""}`}>
           <aside className="timing-column">
             <div className="column-head">
               <h2>Torre de tempos</h2>
@@ -252,52 +262,64 @@ export default function App() {
           </aside>
 
           <section className="track-column" id="trackCard">
-            <div className="track-toolbar">
-              <Controls
-                onSelectTrack={selectTrack}
-                onPrevTrack={prevTrack}
-                onNextTrack={nextTrack}
-                onSelectSession={selectSession}
-                onTogglePlay={togglePlay}
-                onReset={resetSession}
-                onSimulateAll={simulateAll}
-                onSpeed={changeSpeed}
+            {!clean && (
+              <div className="track-toolbar">
+                <Controls
+                  onSelectTrack={selectTrack}
+                  onPrevTrack={prevTrack}
+                  onNextTrack={nextTrack}
+                  onSelectSession={selectSession}
+                  onTogglePlay={togglePlay}
+                  onReset={resetSession}
+                  onSimulateAll={simulateAll}
+                  onSpeed={changeSpeed}
+                />
+              </div>
+            )}
+            <div className="track-stage">
+              {!clean && (
+                <div className="track-hud">
+                  <div>
+                    <strong>{S.track.name}</strong>
+                    <span>
+                      {S.track.city} · {S.track.country} •{" "}
+                      {(S.track.length / 1000).toFixed(3)} km
+                    </span>
+                  </div>
+                  <div className="lap-counter">
+                    <span>Volta</span>
+                    <strong>{clockText()}</strong>
+                  </div>
+                </div>
+              )}
+              <TrackCanvas
+                cleanMode={clean}
+                onToggleClean={() => setClean((c) => !c)}
               />
             </div>
-            <div className="track-stage">
-              <div className="track-hud">
-                <div>
-                  <strong>{S.track.name}</strong>
-                  <span>
-                    {S.track.city} · {S.track.country} •{" "}
-                    {(S.track.length / 1000).toFixed(3)} km
-                  </span>
-                </div>
-                <div className="lap-counter">
-                  <span>Volta</span>
-                  <strong>{clockText()}</strong>
-                </div>
+            {!clean && (
+              <div className="hint" id="hint">
+                {hint}
               </div>
-              <TrackCanvas />
-            </div>
-            <div className="hint" id="hint">
-              {hint}
-            </div>
+            )}
           </section>
 
-          <RaceDirectorPanel />
-          <Results />
+          {!clean && <RaceDirectorPanel />}
+          {!clean && <Results />}
         </main>
       )}
 
-      <footer>
-        Simulação simplificada — tempos e resultados são estimativas, não dados
-        oficiais. Traçados: <b>bacinger/f1-circuits</b> (dados abertos, ODbL).
-        <br />
-        Atalhos: <kbd>espaço</kbd> play/pausa · <kbd>R</kbd> reiniciar ·{" "}
-        <kbd>←</kbd> <kbd>→</kbd> trocar pista · <kbd>1</kbd>…<kbd>6</kbd>{" "}
-        sessão
-      </footer>
+      {!clean && (
+        <footer>
+          Simulação simplificada — tempos e resultados são estimativas, não
+          dados oficiais. Traçados: <b>bacinger/f1-circuits</b> (dados
+          abertos, ODbL).
+          <br />
+          Atalhos: <kbd>espaço</kbd> play/pausa · <kbd>R</kbd> reiniciar ·{" "}
+          <kbd>←</kbd> <kbd>→</kbd> trocar pista · <kbd>1</kbd>…<kbd>6</kbd>{" "}
+          sessão · <kbd>F</kbd> só pista + HUD
+        </footer>
+      )}
     </>
   );
 }

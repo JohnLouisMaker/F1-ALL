@@ -8,8 +8,8 @@ import type { Car } from "../types";
 // Opções de desenho, controladas pelos checkboxes de "nomes" e "setores".
 export const uiFlags = { showNames: true, showSectors: true, zoom: 1 };
 
-export const MIN_ZOOM = 0.5;
-export const MAX_ZOOM = 3.5;
+export const MIN_ZOOM = 0.25;
+export const MAX_ZOOM = 8;
 
 // Deslocamento da pista (em px de tela) aplicado depois do zoom.
 const view = { panX: 0, panY: 0 };
@@ -82,14 +82,15 @@ function computeMap(zoom: number, panX: number, panY: number): Map {
   };
 }
 
-/** Limita o deslocamento para a pista não sumir da tela. */
+/** Limita o deslocamento: qualquer ponto da pista pode ser trazido ao centro
+ * da tela (metade do traçado + folga), e a pista nunca some da tela. */
 function clampPan(): void {
   const b = baseMap();
   const z = uiFlags.zoom;
   const tw = S.track.w * b.sx * z;
   const th = S.track.h * b.sy * z;
-  const maxX = Math.max(24, (tw - S.W) / 2 + 48);
-  const maxY = Math.max(24, (th - S.H) / 2 + 48);
+  const maxX = Math.max(24, tw / 2 + 60);
+  const maxY = Math.max(24, th / 2 + 60);
   view.panX = clamp(view.panX, -maxX, maxX);
   view.panY = clamp(view.panY, -maxY, maxY);
 }

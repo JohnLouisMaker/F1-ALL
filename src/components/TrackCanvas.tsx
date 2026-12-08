@@ -16,10 +16,15 @@ import {
 } from "../ui/canvas-renderer";
 import { WeatherBadge } from "./WeatherBadge";
 
+interface TrackCanvasProps {
+  cleanMode: boolean;
+  onToggleClean: () => void;
+}
+
 /** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
  * imperativo (canvas-renderer); os selos são React e atualizam a cada tick.
  * A pista aceita roda do mouse para zoom e arrastar para mover. */
-export function TrackCanvas() {
+export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoomPct, setZoomPct] = useState(100);
   const [moved, setMoved] = useState(false);
@@ -49,6 +54,12 @@ export function TrackCanvas() {
   useEffect(() => {
     resetView();
   }, [S.track.name]);
+
+  // Ao entrar/sair do modo limpo o tamanho do canvas muda: reenquadrar.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => resizeCanvas());
+    return () => cancelAnimationFrame(raf);
+  }, [cleanMode]);
 
   // Zoom pela roda do mouse, arrastar para mover, pinch no toque.
   useEffect(() => {
@@ -185,8 +196,8 @@ export function TrackCanvas() {
           <input
             aria-label="Zoom da pista"
             type="range"
-            min="50"
-            max="350"
+            min="25"
+            max="800"
             value={zoomPct}
             onChange={(e) => setZoom(+e.target.value / 100)}
           />
@@ -209,10 +220,30 @@ export function TrackCanvas() {
             ⟲
           </button>
         </div>
+        <div className="opt-group">
+          <button
+            type="button"
+            className={cleanMode ? "active" : ""}
+            title="Só pista + HUD (tecla F)"
+            onClick={onToggleClean}
+          >
+            ⛶ Só pista
+          </button>
+        </div>
       </div>
       <div className="view-hint">
-        <span>🖱 arraste para mover · roda para zoom</span>
+        <span>🖱 arraste para mover · roda para zoom · F: só pista</span>
       </div>
+      {cleanMode && (
+        <button
+          type="button"
+          className="clean-exit"
+          title="Voltar à tela completa (F ou Esc)"
+          onClick={onToggleClean}
+        >
+          ✕ Sair da tela limpa
+        </button>
+      )}
       <div className="ov ovbl">
         <span className="mini" id="miniL">
           {S.track.city} · {S.track.country}
@@ -224,3 +255,4 @@ export function TrackCanvas() {
     </div>
   );
 }
+
