@@ -37,11 +37,11 @@ export interface Driver {
 export interface TeamLogo {
   /** Imagem (data URL ou URL do asset). */
   src: string;
-  /** Deslocamento horizontal normalizado (-0.5 a 0.5). */
+  /** Deslocamento horizontal normalizado (limite depende do zoom). */
   x: number;
-  /** Deslocamento vertical normalizado (-0.5 a 0.5). */
+  /** Deslocamento vertical normalizado (limite depende do zoom). */
   y: number;
-  /** Zoom aplicado sobre o recorte (1 a 3). */
+  /** Zoom aplicado sobre o recorte (0,25 a 5). */
   z: number;
 }
 

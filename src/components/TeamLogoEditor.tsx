@@ -14,10 +14,13 @@ const MAX_ZOOM = 5;
 const clamp = (v: number, a: number, b: number): number =>
   Math.min(b, Math.max(a, v));
 
-/** Mantém o recorte dentro da imagem (sem bordas vazias). */
+/** Mantém a imagem dentro do quadro (sem sair do enquadramento). */
 function normalizeCrop(d: TeamLogo): TeamLogo {
   const z = clamp(Number(d.z) || 1, MIN_ZOOM, MAX_ZOOM);
-  const max = z > 1 ? (z - 1) / (2 * z) : 0;
+  // Com zoom > 1 a imagem é maior que o quadro (limite: sem mostrar o fundo);
+  // com zoom < 1 ela é menor (limite: sem sair do quadro). Em z = 1 não há
+  // folga para mover. Antes o limite era 0 para z <= 1 e o arrastar morria.
+  const max = Math.abs(z - 1) / (2 * z);
   return {
     ...d,
     z,

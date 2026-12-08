@@ -61,7 +61,7 @@ function sanitizeLogo(raw: SavedTeam["logo"]): TeamLogo | null {
   if (!raw || typeof raw.src !== "string") return null;
   if (raw.src.length > MAX_LOGO_CHARS || !LOGO_SRC_OK.test(raw.src)) return null;
   const z = clamp(Number(raw.z) || 1, 0.25, 5);
-  const max = z > 1 ? (z - 1) / (2 * z) : 0;
+  const max = Math.abs(z - 1) / (2 * z);
   return {
     src: raw.src,
     z,
