@@ -612,7 +612,7 @@ input[type="checkbox"] {
   text-align: right;
 }
 .trow {
-  min-height: 24px;
+  min-height: 34px;
   padding: 2px 0;
   gap: 5px;
 }
@@ -626,7 +626,7 @@ input[type="checkbox"] {
 .trow {
   display: grid;
   align-items: center;
-  grid-template-columns: 20px 20px minmax(0, 1fr) 16px 54px 52px;
+  grid-template-columns: 20px 34px minmax(0, 1fr) 16px 54px 52px;
 }
 .tdrv b {
   font-size: 11.5px;
@@ -648,7 +648,7 @@ input[type="checkbox"] {
 }
 .tbar2 {
   width: 3px;
-  height: 20px;
+  height: 28px;
   border-radius: 2px;
   justify-self: center;
 }

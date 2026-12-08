@@ -74,7 +74,7 @@ export function TimingTower() {
                 <TeamAvatar
                   logo={c.logo}
                   color={c.col}
-                  size={18}
+                  size={30}
                   className="tlogo"
                 />
               ) : (
@@ -82,7 +82,6 @@ export function TimingTower() {
               )}
               <span className="tdrv">
                 <b>{c.code}</b>
-                <i>{c.team}</i>
               </span>
               {isRace ? (
                 <span className={`ttyre ${c.tyre}`} title="Composto">

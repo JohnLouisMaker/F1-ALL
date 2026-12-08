@@ -27,7 +27,7 @@ export function Results() {
                 <TeamAvatar
                   logo={c.logo}
                   color={c.col}
-                  size={18}
+                  size={30}
                   className="res-logo"
                 />
               ) : (
