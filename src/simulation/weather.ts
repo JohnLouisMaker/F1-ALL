@@ -1,6 +1,6 @@
 // Clima da sessão: seco, nublado ou chuva. Muda durante a sessão e afeta o
 // ritmo (segundos por volta) e o desgaste dos pneus.
-import type { WeatherCond } from "../types";
+import type { PracticeConfig, PracticeWeatherPreset, WeatherCond } from "../types";
 
 const randRange = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -20,6 +20,27 @@ export const weather: {
   airTemp: number;
   /** Temperatura da pista (°C). */
   trackTemp: number;
+  /** Intensidade da chuva 0–1 (só quando cond === "chuva"). */
+  rainIntensity: number;
+  /** Penalidade extra de ritmo em segundos/volta (parcialmente nublado). */
+  paceBonus: number;
+  /** Probabilidade de chuva 0–1 (só no modo variável). */
+  rainProb: number;
+  /** Janela de chuva agendada em segundos de sessão (só variável). */
+  rainStartSec: number | null;
+  rainEndSec: number | null;
+  /** A chuva atual foi forçada pela janela agendada. */
+  rainForced: boolean;
+  /** Modo variável (evolui com probabilidade de chuva) ou fixo. */
+  variable: boolean;
+  /** Tempo de sessão decorrido (s), para a janela agendada. */
+  elapsed: number;
+  /** Temperaturas configuradas ficam fixas (presets fixos de treino). */
+  fixedTemps: boolean;
+  /** Temperatura do ar configurada (°C). */
+  airBase: number;
+  /** Temperatura da pista configurada (°C). */
+  trackBase: number;
 } = {
   cond: "seco",
   timeInCond: 0,
@@ -27,6 +48,17 @@ export const weather: {
   nextCond: "seco",
   airTemp: 26,
   trackTemp: 38,
+  rainIntensity: 0.5,
+  paceBonus: 0,
+  rainProb: 0.3,
+  rainStartSec: null,
+  rainEndSec: null,
+  rainForced: false,
+  variable: false,
+  elapsed: 0,
+  fixedTemps: false,
+  airBase: 26,
+  trackBase: 38,
 };
 
 /** Sorteia a condição seguinte com as mesmas probabilidades da mudança. */
@@ -38,11 +70,48 @@ function drawNext(from: WeatherCond): WeatherCond {
   return r < 0.6 ? "nublado" : "chuva";
 }
 
+/** Como drawNext, mas a probabilidade de chuva configurada empurra a
+ * evolução na direção da chuva (só no modo variável de treino). */
+function drawNextBiased(from: WeatherCond, rainProb: number): WeatherCond {
+  const r = Math.random();
+  if (from === "seco") {
+    if (r < 0.55) return "nublado";
+    if (r < 0.55 + rainProb * 0.3) return "chuva";
+    return "seco";
+  }
+  if (from === "nublado") {
+    if (r < 0.35 + rainProb * 0.3) return "chuva";
+    if (r < 0.8) return "seco";
+    return "nublado";
+  }
+  return r < 0.6 ? "nublado" : "chuva";
+}
+
 /** Alvos de temperatura por condição: ar e quanto a pista fica acima do ar. */
 function tempTargets(cond: WeatherCond): { air: number; trackOff: number } {
   if (cond === "seco") return { air: 29, trackOff: 14 };
   if (cond === "nublado") return { air: 23, trackOff: 6 };
   return { air: 20, trackOff: 2 };
+}
+
+/** Mapeia um preset de treino para a condição do motor (3 condições). */
+function presetToCond(
+  preset: PracticeWeatherPreset,
+): { cond: WeatherCond; paceBonus: number; fixed: boolean } {
+  switch (preset) {
+    case "ceuLimpo":
+      return { cond: "seco", paceBonus: 0, fixed: true };
+    case "parcialNublado":
+      return { cond: "seco", paceBonus: 0.15, fixed: true };
+    case "nublado":
+      return { cond: "nublado", paceBonus: 0, fixed: true };
+    case "chuvaLeve":
+    case "chuvaModerada":
+    case "chuvaIntensa":
+      return { cond: "chuva", paceBonus: 0, fixed: true };
+    default: // variavel
+      return { cond: "seco", paceBonus: 0, fixed: false };
+  }
 }
 
 export function initWeather(): void {
@@ -54,32 +123,114 @@ export function initWeather(): void {
   const t = tempTargets(weather.cond);
   weather.airTemp = t.air + randRange(-3, 3);
   weather.trackTemp = weather.airTemp + t.trackOff + randRange(-2, 2);
+  weather.rainIntensity = 0.5;
+  weather.paceBonus = 0;
+  weather.rainProb = 0.3;
+  weather.rainStartSec = null;
+  weather.rainEndSec = null;
+  weather.rainForced = false;
+  weather.variable = false;
+  weather.elapsed = 0;
+  weather.fixedTemps = false;
+  weather.airBase = weather.airTemp;
+  weather.trackBase = weather.trackTemp;
+}
+
+/** Clima de treino a partir da configuração da sessão: condição inicial,
+ * temperaturas configuradas, intensidade/probabilidade de chuva e, no modo
+ * variável, a janela agendada de chuva. */
+export function initPracticeWeather(cfg: PracticeConfig): void {
+  const p = presetToCond(cfg.weather);
+  weather.cond = p.cond;
+  weather.paceBonus = p.paceBonus;
+  weather.timeInCond = 0;
+  weather.elapsed = 0;
+  weather.rainForced = false;
+  weather.airTemp = cfg.airTemp;
+  weather.trackTemp = cfg.trackTemp;
+  weather.airBase = cfg.airTemp;
+  weather.trackBase = cfg.trackTemp;
+  weather.fixedTemps = p.fixed;
+  weather.rainIntensity = cfg.rainIntensity / 100;
+  weather.rainProb = cfg.rainProbability / 100;
+  if (p.fixed) {
+    // Preset fixo: a condição não muda durante a sessão.
+    weather.variable = false;
+    weather.nextCond = p.cond;
+    weather.nextChangeIn = Infinity;
+    weather.rainStartSec = null;
+    weather.rainEndSec = null;
+  } else {
+    weather.variable = true;
+    weather.nextChangeIn = randRange(240, 540);
+    weather.nextCond = drawNextBiased(weather.cond, weather.rainProb);
+    weather.rainStartSec =
+      cfg.rainStartMin != null ? cfg.rainStartMin * 60 : null;
+    weather.rainEndSec = cfg.rainEndMin != null ? cfg.rainEndMin * 60 : null;
+  }
 }
 
 // Avança o clima com o tempo de corrida (dt em segundos). Devolve true quando muda.
 export function updateWeather(dt: number): boolean {
-  // Temperaturas derivam devagar para o alvo da condição atual
+  // Temperaturas derivam devagar para o alvo: na configuração fixa, para
+  // os valores configurados; no resto, para o alvo da condição atual
   // (sol esquenta a pista, chuva esfria).
-  const t = tempTargets(weather.cond);
+  const t = weather.fixedTemps
+    ? { air: weather.airBase, trackOff: weather.trackBase - weather.airBase }
+    : tempTargets(weather.cond);
   weather.airTemp += (t.air - weather.airTemp) * Math.min(1, dt / 900);
   weather.trackTemp +=
     (weather.airTemp + t.trackOff - weather.trackTemp) * Math.min(1, dt / 420);
+  weather.elapsed += dt;
   weather.timeInCond += dt;
+  // Janela de chuva agendada (modo variável): força chuva dentro da janela
+  // e volta para nublado quando ela termina, sem mudança brusca.
+  if (
+    weather.variable &&
+    weather.rainStartSec != null &&
+    weather.rainEndSec != null
+  ) {
+    const inWindow =
+      weather.elapsed >= weather.rainStartSec &&
+      weather.elapsed < weather.rainEndSec;
+    if (inWindow && weather.cond !== "chuva") {
+      weather.cond = "chuva";
+      weather.nextCond = "chuva";
+      weather.rainForced = true;
+      weather.timeInCond = 0;
+      weather.nextChangeIn = weather.rainEndSec - weather.elapsed;
+      return true;
+    }
+    if (!inWindow && weather.rainForced) {
+      weather.cond = "nublado";
+      weather.nextCond = drawNextBiased("nublado", weather.rainProb);
+      weather.rainForced = false;
+      weather.timeInCond = 0;
+      weather.nextChangeIn = randRange(240, 600);
+      return true;
+    }
+  }
   if (weather.timeInCond < weather.nextChangeIn) return false;
   weather.cond = weather.nextCond;
-  weather.nextCond = drawNext(weather.cond);
+  weather.nextCond = weather.variable
+    ? drawNextBiased(weather.cond, weather.rainProb)
+    : drawNext(weather.cond);
   weather.timeInCond = 0;
   weather.nextChangeIn = randRange(240, 600);
   return true;
 }
 
 // Segundos somados ao tempo de volta por causa do clima.
+// Chuva leve custa pouco; chuva intensa custa até ~4s por volta.
 export function weatherPace(): number {
-  return WEATHER[weather.cond].pace;
+  if (weather.cond === "chuva")
+    return 0.8 + weather.rainIntensity * 3.2;
+  return WEATHER[weather.cond].pace + weather.paceBonus;
 }
 
 // Multiplicador do desgaste dos pneus (chuva desgasta menos).
 export function weatherWearFactor(): number {
+  if (weather.cond === "chuva") return 1 - weather.rainIntensity * 0.4;
   return WEATHER[weather.cond].wear;
 }
 
@@ -93,8 +244,19 @@ export function weatherTemps(): { air: number; track: number } {
   return { air: weather.airTemp, track: weather.trackTemp };
 }
 
-/** Previsão: condição seguinte e em quantos segundos ela chega. */
+/** Previsão: condição seguinte e em quantos segundos ela chega.
+ * No modo variável, a janela de chuva agendada conta como previsão. */
 export function weatherForecast(): { cond: WeatherCond; inSeconds: number } {
+  if (
+    weather.variable &&
+    weather.rainStartSec != null &&
+    weather.cond !== "chuva"
+  ) {
+    const toWindow = weather.rainStartSec - weather.elapsed;
+    const toChange = weather.nextChangeIn - weather.timeInCond;
+    if (toWindow >= 0 && toWindow < toChange)
+      return { cond: "chuva", inSeconds: Math.max(0, toWindow) };
+  }
   return {
     cond: weather.nextCond,
     inSeconds: Math.max(0, weather.nextChangeIn - weather.timeInCond),

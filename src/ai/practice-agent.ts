@@ -6,15 +6,39 @@
 // sessão é diferente. Aleatoriedade só no planejamento (reset) e em atrasos
 // comprometidos — nunca moeda pura por tick. Barato por tick: O(1) por carro,
 // sem alocação no caminho quente.
-import type { Car, PracticeGoal, PracticeState, PracticeStint, Tyre } from "../types";
+import type {
+  Car,
+  PracticeConfig,
+  PracticeGoal,
+  PracticeState,
+  PracticeStint,
+  Tyre,
+} from "../types";
 import { weather, weatherForecast, weatherTemps } from "../simulation/weather";
 
 const clamp = (v: number, a: number, b: number): number =>
   Math.max(a, Math.min(b, v));
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
+/** Orçamento de voltas rápidas do piloto a partir da configuração
+ * (por piloto direto; por equipe, metade para cada piloto). */
+function lapBudgetFor(c: Car, cfg?: PracticeConfig): number | undefined {
+  if (!cfg) return undefined;
+  if (cfg.lapMode === "perDriver" && cfg.lapsPerDriver)
+    return cfg.lapsPerDriver;
+  if (cfg.lapMode === "perTeam" && cfg.lapsPerTeam)
+    return c.di === 0
+      ? Math.ceil(cfg.lapsPerTeam / 2)
+      : Math.floor(cfg.lapsPerTeam / 2);
+  return undefined;
+}
+
 /** Planeja o programa de treinos de um piloto (chamado no reset). */
-export function planPractice(c: Car, dur: number): PracticeState {
+export function planPractice(
+  c: Car,
+  dur: number,
+  cfg?: PracticeConfig,
+): PracticeState {
   // Traço do piloto: desempenho + sorteio no reset. Pilotos diferentes se
   // comportam diferente e cada sessão sorteia de novo.
   const eagerness = clamp(
@@ -24,7 +48,11 @@ export function planPractice(c: Car, dur: number): PracticeState {
     0.15,
     0.95,
   );
-  const n = 3 + Math.floor(Math.random() * 3); // 3–5 stints
+  // Sessão curta tem menos stints (não cabe o programa cheio em 30 min).
+  const n =
+    dur < 2400
+      ? 2 + Math.floor(Math.random() * 2)
+      : 3 + Math.floor(Math.random() * 3); // 2–3 ou 3–5 stints
   const stints: PracticeStint[] = [];
   for (let i = 0; i < n; i++) {
     const last = i === n - 1;
@@ -46,14 +74,37 @@ export function planPractice(c: Car, dur: number): PracticeState {
       goal === "longrun" ? (Math.random() < 0.6 ? "M" : "H") : "S";
     stints.push({ laps, tyre, goal });
   }
-  // Horas planejadas de saída: início com movimento, meio espaçado e o
-  // último stint na correria final (~8 min antes do fim).
-  const exits: number[] = [];
-  exits.push(20 + Math.pow(Math.random(), 1.5) * 420 * (1.25 - eagerness * 0.45));
-  for (let i = 1; i < n - 1; i++) {
-    exits.push(dur * (i / (n - 1)) * 0.85 + rand(-120, 120));
+  const lapBudget = lapBudgetFor(c, cfg);
+  // Orçamento de voltas: enxuga o programa (do último stint para trás) até
+  // caber; se nem 1 volta por stint couber, corta stints (mantém ao menos 1).
+  if (lapBudget != null) {
+    let total = stints.reduce((s, x) => s + x.laps, 0);
+    for (let i = stints.length - 1; i >= 0 && total > lapBudget; i--) {
+      const cut = Math.min(stints[i].laps - 1, total - lapBudget);
+      if (cut > 0) {
+        stints[i].laps -= cut;
+        total -= cut;
+      }
+    }
+    while (stints.length > 1 && total > lapBudget) {
+      total -= stints[stints.length - 1].laps;
+      stints.pop();
+    }
+    if (stints.length > 1) stints[stints.length - 1].goal = "qualisim";
   }
-  if (n > 1) exits.push(dur - 480 + rand(-60, 120));
+  // Horas planejadas de saída: início com movimento, meio espaçado e o
+  // último stint na correria final (~8 min antes do fim). Em sessão curta,
+  // a primeira saída vem mais cedo.
+  const exits: number[] = [];
+  const early = Math.min(1, dur / 3600);
+  exits.push(
+    20 + Math.pow(Math.random(), 1.5) * 420 * early * (1.25 - eagerness * 0.45),
+  );
+  for (let i = 1; i < stints.length - 1; i++) {
+    exits.push(dur * (i / (stints.length - 1)) * 0.85 + rand(-120, 120));
+  }
+  if (stints.length > 1)
+    exits.push(dur - 480 + rand(-60, 120));
   return {
     pit: "in",
     stints,
@@ -62,6 +113,8 @@ export function planPractice(c: Car, dur: number): PracticeState {
     lapsLeft: 0,
     nextExitAt: exits[0],
     eagerness,
+    lapBudget,
+    flyingLaps: 0,
   };
 }
 
@@ -85,15 +138,19 @@ export function practiceTick(
   const { track } = weatherTemps();
   const raining = weather.cond === "chuva";
   const rainComing = !raining && fc.cond === "chuva" && fc.inSeconds < 240;
+  // Correria final (últimos 10 min): priorizar concluir — ignora as
+  // esperas por clima seco, tráfego e temperatura.
+  const finalRush = remaining < 600;
 
   // Chuva agora: esperar a janela seca, se ela vem logo; se a chuva vai
-  // durar, só os mais ansiosos saem para testar no molhado.
+  // durar, só os mais ansiosos saem para testar no molhado. Na correria
+  // final, sai mesmo na chuva: é a última chance do programa.
   if (raining) {
-    if (fc.cond !== "chuva" && fc.inSeconds < 300) {
+    if (fc.cond !== "chuva" && fc.inSeconds < 300 && !finalRush) {
       pr.nextExitAt = clock + fc.inSeconds + 30;
       return;
     }
-    if (pr.eagerness < 0.65) {
+    if (pr.eagerness < 0.65 && !finalRush) {
       pr.nextExitAt = clock + rand(90, 180);
       return;
     }
@@ -143,25 +200,68 @@ export function practiceLapDone(c: Car, clock: number, dur: number): void {
   }
   if (pr.pit === "track") {
     pr.lapsLeft -= 1;
+    pr.flyingLaps += 1;
     if (pr.lapsLeft <= 0) pr.pit = "inlap";
     return;
   }
   if (pr.pit === "inlap") {
     pr.pit = "in";
-    scheduleNextStint(pr, clock, dur);
+    scheduleNextStint(pr, clock, dur, Math.max(60, c.lt));
   }
 }
 
 /** Agenda a próxima saída ao voltar aos boxes (parada para ajustes). */
-function scheduleNextStint(pr: PracticeState, clock: number, dur: number): void {
+function scheduleNextStint(
+  pr: PracticeState,
+  clock: number,
+  dur: number,
+  lapTime: number,
+): void {
   pr.stint += 1;
   if (pr.stint >= pr.stints.length) {
     pr.nextExitAt = Infinity; // programa cumprido: fica nos boxes
     return;
   }
+  // Orçamento de voltas cumprido: fica nos boxes.
+  if (pr.lapBudget != null && pr.flyingLaps >= pr.lapBudget) {
+    pr.nextExitAt = Infinity;
+    return;
+  }
   // Parada mínima nos boxes para ajustes: 3–7 min, mesmo que a hora
   // planejada já tenha passado.
   const minBox = 180 + Math.random() * 240;
+  // Enxuga o próximo stint ao que falta do orçamento.
+  if (pr.lapBudget != null) {
+    const remaining = pr.lapBudget - pr.flyingLaps;
+    pr.stints[pr.stint].laps = Math.max(
+      1,
+      Math.min(pr.stints[pr.stint].laps, remaining),
+    );
+  }
+  // Tempo suficiente? O stint precisa caber (box + saída + rápidas +
+  // entrada) antes do fim; se não couber, tenta só o stint final enxugado.
+  const stintTime = (pr.stints[pr.stint].laps + 2) * lapTime + minBox;
+  if (clock + stintTime > dur - 30) {
+    const lastIdx = pr.stints.length - 1;
+    if (pr.stint < lastIdx) {
+      const fitLaps =
+        Math.floor((dur - 30 - clock - minBox) / lapTime) - 2;
+      if (fitLaps >= 1) {
+        pr.stint = lastIdx;
+        const remBudget =
+          pr.lapBudget != null ? pr.lapBudget - pr.flyingLaps : fitLaps;
+        pr.stints[lastIdx].laps = Math.min(
+          pr.stints[lastIdx].laps,
+          fitLaps,
+          Math.max(1, remBudget),
+        );
+        pr.nextExitAt = clock + minBox;
+        return;
+      }
+    }
+    pr.nextExitAt = Infinity;
+    return;
+  }
   const planned = pr.exits[pr.stint] ?? clock + minBox;
   pr.nextExitAt = Math.max(planned, clock + minBox);
   // Último stint precisa de ~4 min para a simulação de classificação.

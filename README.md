@@ -45,9 +45,24 @@ npm run preview
   saída olhando tempo restante, clima e previsão (chuva chegando = sair
   agora; chuva agora = esperar a janela seca), temperatura da pista
   (quente = stint mais curto; fria = esperar aderência) e tráfego (pista
-  lotada = adiar para buscar volta limpa). Na torre, quem está nos boxes
-  aparece com a etiqueta **BOXES** e não é desenhado na pista. No fim da
-  sessão, todos voltam aos boxes. Classificação e corrida não mudam.
+  lotada = adiar para buscar volta limpa). O programa se adapta à duração
+  e ao limite de voltas configurados: sessão curta tem menos stints e
+  saídas mais cedo, e no fim da sessão os pilotos priorizam concluir.
+  Na torre, quem está nos boxes aparece com a etiqueta **BOXES** e não é
+  desenhado na pista. No fim da sessão, todos voltam aos boxes.
+  Classificação e corrida não mudam.
+- **Configuração de treinos livres**: o botão ⚙ Configurar treino (só em
+  TL1/TL2/TL3) abre o painel de configuração, com uma aba por sessão —
+  cada treino tem a sua configuração, salva no navegador. Dá para escolher
+  duração (30/45/60/90 min ou personalizada de 1 a 120), voltas
+  (ilimitadas, limite por piloto ou planejadas por equipe), clima (céu
+  limpo, parcialmente nublado, nublado, chuva leve/moderada/intensa ou
+  variável), temperaturas do ar e da pista, intensidade e probabilidade de
+  chuva e a janela em que a chuva começa e termina (modo variável). A
+  configuração vale de verdade: a duração controla o cronômetro, o clima
+  muda ritmo e desgaste (chuva mais forte custa mais tempo por volta) e a
+  IA de treino reage a tudo — antecipa a chuva, adia saída com pista
+  quente ou lotada e respeita o limite de voltas.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -112,10 +127,11 @@ f1-race-control/
     ├── types.ts          # tipos compartilhados
     ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
     │                     # Controls, TrackFacts, WeatherBadge, TeamLogoEditor,
-    │                     # RaceDirectorPanel
+    │                     # RaceDirectorPanel, PracticeConfigPanel
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
-    │                     # events.ts, derived.ts, simBus.ts
+    │                     # events.ts, derived.ts, simBus.ts,
+    │                     # practice-config.ts
     ├── ai/               # strategy-agent.ts, pit-agent.ts,
     │                     # overtaking-agent.ts, race-director.ts,
     │                     # practice-agent.ts
@@ -140,10 +156,31 @@ f1-race-control/
 7. **"Simular tudo"** também funciona: a sessão inteira é simulada em
    segundos e o resultado final mostra as melhores voltas de cada piloto.
 
+## Como testar a configuração de treinos
+
+1. Rode `npm run dev` e escolha **TL1** (tecla `1`).
+2. Clique em **⚙ Configurar treino** e configure uma sessão curta e com
+   chuva: duração 30 min, clima **chuva moderada**, ar 20° e pista 24°.
+   O resumo no fim do painel mostra o que foi configurado.
+3. Clique em **▶ Iniciar FP1**: o cronômetro passa a contar 30 min, o
+   selo de clima mostra chuva e as temperaturas configuradas, e os
+   pilotos saem mais cedo (sessão curta) — observe na torre quem está em
+   **BOXES** e quem já está na pista.
+4. Volte ao painel e mude para a aba **FP2**: a configuração do FP1
+   continua lá, intacta. Configure o FP2 diferente (ex.: 90 min, céu
+   limpo, voltas ilimitadas) e inicie — só o FP2 muda.
+5. Para o limite de voltas: configure **por piloto, 6 voltas rápidas** e
+   inicie. Em velocidade alta, os pilotos cumprem as 6 voltas e ficam
+   nos boxes até o fim da sessão.
+6. Para a janela de chuva: clima **variável**, probabilidade 80%,
+   chuva das 10 às 20 min. Os pilotos antecipam as voltas rápidas antes
+   da chuva e esperam a janela seca quando ela chega.
+7. Recarregue a página: as configurações continuam salvas.
+
 ## Preferências salvas
 
 As preferências (pista, sessão, velocidade, tema, força, **nomes** e **logos** de equipes
-e pilotos) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
+e pilotos, **configuração dos treinos livres**) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
 versão anterior em JavaScript puro, então os ajustes de quem já usava o painel
 continuam valendo.
 

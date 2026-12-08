@@ -2,24 +2,30 @@
 import { planPractice } from "../ai/practice-agent";
 import { planStrategy } from "../ai/strategy-agent";
 import { SES_META, TEAMS } from "../data/teams";
-import type { Car } from "../types";
+import { defaultPracticeConfig } from "./practice-config";
+import type { Car, PracticeConfig } from "../types";
 import { S, basePace, gauss, lapsFor, paceForLap, perfOf } from "./engine";
 import { resetEvents } from "./events";
-import { initWeather } from "./weather";
+import { initPracticeWeather, initWeather } from "./weather";
 
-export function reset(): void {
+export function reset(practiceCfg?: PracticeConfig): void {
   const meta = SES_META[S.session];
   S.type = meta.type;
   S.clock = 0;
   S.ended = false;
   S.running = false;
-  S.dur = meta.dur || 0;
+  const isPractice = S.type === "practice";
+  // Treino livre: duração e clima vêm da configuração da sessão; sem ela,
+  // vale o padrão (60 min, clima variável).
+  const cfg = isPractice ? (practiceCfg ?? defaultPracticeConfig()) : undefined;
+  S.dur = isPractice ? cfg!.durationMin * 60 : meta.dur || 0;
   S.laps =
     S.type === "race"
       ? lapsFor(S.track, S.session === "Sprint" ? "sprint" : "race")
       : 0;
   S.fastest = null;
-  initWeather();
+  if (isPractice) initPracticeWeather(cfg!);
+  else initWeather();
   resetEvents();
   S._endDrawn = false;
   S.wxChanged = false;
@@ -84,8 +90,9 @@ export function reset(): void {
       // estratégia inicial (agente de estratégia)
       c.strategy = planStrategy(c.tyre, S.laps);
     } else if (S.type === "practice") {
-      // Treino livre: todos começam nos boxes com o programa da IA.
-      c.pr = planPractice(c, S.dur);
+      // Treino livre: todos começam nos boxes com o programa da IA,
+      // moldado pela configuração da sessão (duração e voltas).
+      c.pr = planPractice(c, S.dur, cfg);
       c.startDelay = undefined;
     } else {
       c.p = 0;

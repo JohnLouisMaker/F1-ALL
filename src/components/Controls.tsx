@@ -15,6 +15,7 @@ interface ControlsProps {
   onReset: () => void;
   onSimulateAll: () => void;
   onSpeed: (v: number) => void;
+  onOpenPracticeConfig: () => void;
 }
 
 /** Barra de pista/sessão + botões de play, velocidade e opções de desenho. */
@@ -82,6 +83,16 @@ export function Controls(props: ControlsProps) {
         >
           ⏭ Simular tudo
         </button>
+        {S.type === "practice" && (
+          <button
+            className="btn"
+            id="cfgPractice"
+            title="Configurar duração, voltas, clima e temperaturas do treino"
+            onClick={props.onOpenPracticeConfig}
+          >
+            ⚙ Configurar treino
+          </button>
+        )}
         <span className="spacer"></span>
         <label className="spd">
           Velocidade

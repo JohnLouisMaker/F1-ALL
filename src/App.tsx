@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Controls } from "./components/Controls";
+import { PracticeConfigPanel } from "./components/PracticeConfigPanel";
 import { RaceDirectorPanel } from "./components/RaceDirectorPanel";
 import { Results } from "./components/Results";
 import { loadTeams, TeamsPanel } from "./components/TeamsPanel";
@@ -13,9 +14,19 @@ import { store } from "./services/storage";
 import { clockText, countText } from "./simulation/derived";
 import { S, step } from "./simulation/engine";
 import { events } from "./simulation/events";
+import {
+  PRACTICE_CONFIG_KEY,
+  sanitizePracticeConfig,
+  sanitizePracticeConfigs,
+} from "./simulation/practice-config";
 import { reset } from "./simulation/race";
 import { emitSim } from "./simulation/simBus";
-import type { SessionName } from "./types";
+import type {
+  PracticeConfig,
+  PracticeConfigs,
+  PracticeSessionName,
+  SessionName,
+} from "./types";
 import { draw } from "./ui/canvas-renderer";
 
 interface Actions {
@@ -35,12 +46,46 @@ export default function App() {
   );
   // Modo "só pista + HUD": esconde todo o resto da tela.
   const [clean, setClean] = useState(false);
+  // Configuração dos treinos livres (TL1/TL2/TL3), persistida no store.
+  const [practiceConfigs, setPracticeConfigs] = useState<PracticeConfigs>(() =>
+    sanitizePracticeConfigs(store.get(PRACTICE_CONFIG_KEY, null)),
+  );
+  const [configOpen, setConfigOpen] = useState(false);
+  const configOpenRef = useRef(false);
+  configOpenRef.current = configOpen;
 
-  const resetSession = () => {
-    reset();
+  const practiceCfgFor = (s: SessionName): PracticeConfig | undefined =>
+    s === "TL1" || s === "TL2" || s === "TL3" ? practiceConfigs[s] : undefined;
+
+  const resetSession = (cfgOverride?: PracticeConfig) => {
+    reset(cfgOverride ?? practiceCfgFor(S.session));
     S.speed = store.get("speed", 20);
     emitSim();
     draw();
+  };
+
+  const updatePracticeConfig = (s: PracticeSessionName, cfg: PracticeConfig) => {
+    const next = {
+      ...practiceConfigs,
+      [s]: sanitizePracticeConfig(cfg),
+    };
+    setPracticeConfigs(next);
+    store.set(PRACTICE_CONFIG_KEY, next);
+  };
+
+  // Aplica a configuração, reseta a sessão e já começa a rodar.
+  const startPracticeSession = (s: PracticeSessionName, cfg: PracticeConfig) => {
+    updatePracticeConfig(s, cfg);
+    setConfigOpen(false);
+    setClean(false);
+    if (S.session !== s) {
+      S.session = s;
+      store.set("session", s);
+    }
+    resetSession(cfg);
+    S.running = true;
+    lastTsRef.current = 0;
+    emitSim();
   };
 
   const selectSession = (s: SessionName) => {
@@ -168,8 +213,10 @@ export default function App() {
         api.togglePlay?.();
       } else if (e.key === "r" || e.key === "R") api.resetSession?.();
       else if (e.key === "f" || e.key === "F") setClean((c) => !c);
-      else if (e.key === "Escape") setClean(false);
-      else if (e.key === "ArrowRight") api.nextTrack?.();
+      else if (e.key === "Escape") {
+        if (configOpenRef.current) setConfigOpen(false);
+        else setClean(false);
+      } else if (e.key === "ArrowRight") api.nextTrack?.();
       else if (e.key === "ArrowLeft") api.prevTrack?.();
       else if (/^[1-6]$/.test(e.key)) api.selectSession?.(SES[+e.key - 1]);
     };
@@ -190,6 +237,10 @@ export default function App() {
 
   const meta = SES_META[S.session];
   const liveOn = S.running && !S.ended;
+  const cfgSession: PracticeSessionName =
+    S.session === "TL1" || S.session === "TL2" || S.session === "TL3"
+      ? S.session
+      : "TL1";
   const liveTxt = events.sc
     ? "Safety Car"
     : events.vsc
@@ -273,6 +324,7 @@ export default function App() {
                   onReset={resetSession}
                   onSimulateAll={simulateAll}
                   onSpeed={changeSpeed}
+                  onOpenPracticeConfig={() => setConfigOpen(true)}
                 />
               </div>
             )}
@@ -319,6 +371,16 @@ export default function App() {
           <kbd>←</kbd> <kbd>→</kbd> trocar pista · <kbd>1</kbd>…<kbd>6</kbd>{" "}
           sessão · <kbd>F</kbd> só pista + HUD
         </footer>
+      )}
+
+      {configOpen && page === "race" && (
+        <PracticeConfigPanel
+          session={cfgSession}
+          configs={practiceConfigs}
+          onChange={updatePracticeConfig}
+          onStart={startPracticeSession}
+          onClose={() => setConfigOpen(false)}
+        />
       )}
     </>
   );

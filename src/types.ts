@@ -91,6 +91,59 @@ export interface PracticeState {
   nextExitAt: number;
   /** Traço do piloto (0 = calmo, 1 = ansioso): afeta saídas e stints. */
   eagerness: number;
+  /** Orçamento de voltas rápidas do piloto (quando a sessão tem limite). */
+  lapBudget?: number;
+  /** Voltas rápidas já completadas nesta sessão. */
+  flyingLaps: number;
+}
+
+/** Preset de clima configurável para o treino livre. */
+export type PracticeWeatherPreset =
+  | "ceuLimpo"
+  | "parcialNublado"
+  | "nublado"
+  | "chuvaLeve"
+  | "chuvaModerada"
+  | "chuvaIntensa"
+  | "variavel";
+
+/** Como as voltas do treino são limitadas. */
+export type PracticeLapMode = "unlimited" | "perDriver" | "perTeam";
+
+/** Configuração de uma sessão de treino livre (TL1/TL2/TL3). */
+export interface PracticeConfig {
+  /** Duração da sessão em minutos (1–120). */
+  durationMin: number;
+  /** Limite de voltas: ilimitadas, por piloto ou por equipe. */
+  lapMode: PracticeLapMode;
+  /** Voltas rápidas por piloto (só quando lapMode é "perDriver"). */
+  lapsPerDriver?: number;
+  /** Voltas rápidas por equipe, divididas entre os dois pilotos (só "perTeam"). */
+  lapsPerTeam?: number;
+  /** Clima da sessão. */
+  weather: PracticeWeatherPreset;
+  /** Temperatura do ar no início da sessão (°C, 10–40). */
+  airTemp: number;
+  /** Temperatura da pista no início da sessão (°C, 15–60). */
+  trackTemp: number;
+  /** Intensidade da chuva 0–100 (vale quando chove). */
+  rainIntensity: number;
+  /** Probabilidade de chuva 0–100 (só no modo variável). */
+  rainProbability: number;
+  /** Minuto da sessão em que a chuva começa (só variável, opcional). */
+  rainStartMin?: number;
+  /** Minuto da sessão em que a chuva termina (só variável, opcional). */
+  rainEndMin?: number;
+}
+
+/** Sessões de treino livre (as únicas com configuração). */
+export type PracticeSessionName = "TL1" | "TL2" | "TL3";
+
+/** Configuração de cada treino livre, independente por sessão. */
+export interface PracticeConfigs {
+  TL1: PracticeConfig;
+  TL2: PracticeConfig;
+  TL3: PracticeConfig;
 }
 
 export interface Car {
