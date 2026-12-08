@@ -36,6 +36,7 @@ export const S: SessionState = {
   lastLapTimes: [],
   _endDrawn: false,
   wxChanged: false,
+  manualOrder: null,
 };
 
 export const fmtTime = (s: number | null | undefined): string =>
@@ -296,6 +297,24 @@ export function endSession(): void {
 
 export function order(): Car[] {
   const isRace = S.type === "race";
+  // Treino com ordem manual: a torre e a classificação final mostram a
+  // ordem definida pelo usuário; quem ficou de fora do mapa cai para o
+  // fim, pela ordem natural (melhor volta).
+  if (!isRace && S.manualOrder) {
+    const byKey = new Map(S.cars.map((c) => [`${c.ti}-${c.di}`, c]));
+    const listed: Car[] = [];
+    for (const k of S.manualOrder) {
+      const c = byKey.get(k);
+      if (c) {
+        listed.push(c);
+        byKey.delete(k);
+      }
+    }
+    const rest = [...byKey.values()].sort(
+      (a, b) => (a.best ?? 1e9) - (b.best ?? 1e9),
+    );
+    return [...listed, ...rest];
+  }
   return [...S.cars].sort((a, b) => {
     if (isRace) {
       if (a.fin && b.fin) return (a.finishTime ?? 0) - (b.finishTime ?? 0);

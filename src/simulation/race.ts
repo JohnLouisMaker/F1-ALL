@@ -29,6 +29,7 @@ export function reset(practiceCfg?: PracticeConfig): void {
   resetEvents();
   S._endDrawn = false;
   S.wxChanged = false;
+  S.manualOrder = null; // nova sessão: volta à ordem natural
 
   // grid de largada (para corrida/sprint)
   const temp: { ti: number; di: number; q: number }[] = [];

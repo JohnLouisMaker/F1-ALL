@@ -202,4 +202,6 @@ export interface SessionState {
   lastLapTimes: number[];
   _endDrawn: boolean;
   wxChanged: boolean;
+  /** Ordem manual da classificação em treino (chaves "ti-di"); null = ordem natural. */
+  manualOrder?: string[] | null;
 }

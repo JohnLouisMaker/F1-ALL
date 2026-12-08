@@ -16,6 +16,7 @@ interface ControlsProps {
   onSimulateAll: () => void;
   onSpeed: (v: number) => void;
   onOpenPracticeConfig: () => void;
+  onOpenPositions: () => void;
 }
 
 /** Barra de pista/sessão + botões de play, velocidade e opções de desenho. */
@@ -91,6 +92,16 @@ export function Controls(props: ControlsProps) {
             onClick={props.onOpenPracticeConfig}
           >
             ⚙ Configurar treino
+          </button>
+        )}
+        {(S.type === "practice" || S.type === "race") && (
+          <button
+            className="btn"
+            id="posPanel"
+            title="Mover pilotos de posição sem reiniciar a sessão"
+            onClick={props.onOpenPositions}
+          >
+            ⇅ Posições
           </button>
         )}
         <span className="spacer"></span>

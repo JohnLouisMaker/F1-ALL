@@ -61,7 +61,15 @@ export function TimingTower() {
               cls = "out";
             } else if (pos === 1)
               gapTxt = S.session === "Qualy" ? "Pole" : "Líder";
-            else gapTxt = "+" + (c.best - (leader.best ?? c.best)).toFixed(3);
+            else {
+              // Com ordem manual ativa, o líder exibido pode não ser o
+              // mais rápido: o gap é contra a melhor volta da sessão,
+              // nunca negativo.
+              const ref = S.manualOrder
+                ? bestAll
+                : (leader.best ?? c.best);
+              gapTxt = "+" + (c.best - (ref ?? c.best)).toFixed(3);
+            }
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
           return (

@@ -1392,6 +1392,110 @@ input[type="range"]::-moz-range-thumb {
   transform: none;
 }
 
+/* ---------- posições manuais ---------- */
+.pos-list {
+  margin-top: 6px;
+}
+.pos-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ln);
+}
+.pos-row:last-child {
+  border-bottom: 0;
+}
+.pos-row.disabled {
+  opacity: 0.55;
+}
+.pos-num {
+  width: 22px;
+  text-align: center;
+  font: 700 12px/1 var(--mono);
+  color: var(--mu);
+}
+.pos-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 120px;
+}
+.pos-id b {
+  font-size: 12.5px;
+}
+.pos-id i {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--mu);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-best {
+  font: 700 11.5px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tx);
+}
+.pos-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ff6b60;
+}
+.pos-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pos-in {
+  width: 52px;
+}
+/* Logo no painel de posições: sem círculo, igual ao HUD. */
+.pos-row .team-avatar.pos-logo {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  justify-self: center;
+}
+.pos-row .team-avatar.pos-logo img {
+  object-fit: contain;
+}
+.pos-sel {
+  height: 28px;
+  max-width: 150px;
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--tx);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pos-sel:focus {
+  outline: none;
+  border-color: var(--ac2);
+}
+.pos-btn {
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: var(--card2);
+  color: var(--tx);
+  padding: 6px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-btn:hover:not(:disabled) {
+  border-color: var(--ln2);
+}
+.pos-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* ---------- results ---------- */
 .results {
   margin-top: 2px;
