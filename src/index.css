@@ -597,7 +597,7 @@ input[type="checkbox"] {
 }
 .tower-head {
   position: static;
-  font: 700 9px/1 var(--mono);
+  font: 700 10px/1 var(--mono);
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--mu2);
@@ -612,8 +612,8 @@ input[type="checkbox"] {
   text-align: right;
 }
 .trow {
-  min-height: 34px;
-  padding: 2px 0;
+  min-height: 26px;
+  padding: 1px 0;
   gap: 5px;
 }
 .trow.lead .tdrv b {
@@ -626,7 +626,7 @@ input[type="checkbox"] {
 .trow {
   display: grid;
   align-items: center;
-  grid-template-columns: 20px 34px minmax(0, 1fr) 16px 54px 52px;
+  grid-template-columns: 10px 25px minmax(0, 1fr) 16px 54px 52px;
 }
 .tdrv b {
   font-size: 11.5px;
@@ -648,7 +648,7 @@ input[type="checkbox"] {
 }
 .tbar2 {
   width: 3px;
-  height: 28px;
+  height: 24px;
   border-radius: 2px;
   justify-self: center;
 }
@@ -674,7 +674,7 @@ input[type="checkbox"] {
   line-height: 1.18;
 }
 .tdrv b {
-  font: 800 12.5px/1.15 var(--mono);
+  font: 800 14px/1.15 var(--mono);
   letter-spacing: 0.03em;
 }
 .tdrv i {
@@ -717,7 +717,7 @@ input[type="checkbox"] {
 .tgap,
 .tlast,
 .tbest {
-  font: 600 11px/1 var(--mono);
+  font: 600 12px/1 var(--mono);
   font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--mu);
@@ -1380,7 +1380,7 @@ kbd {
   margin: 0 auto;
   padding: 16px;
   display: grid;
-  grid-template-columns: 260px minmax(460px, 1fr) 300px;
+  grid-template-columns: 300px minmax(460px, 1fr) 300px;
   gap: 16px;
   align-items: stretch;
 }
@@ -1676,7 +1676,7 @@ kbd {
 }
 @media (max-width: 1180px) {
   .pit-wall {
-    grid-template-columns: 220px minmax(420px, 1fr);
+    grid-template-columns: 260px minmax(420px, 1fr);
   }
   .race-director {
     grid-column: 1/-1;

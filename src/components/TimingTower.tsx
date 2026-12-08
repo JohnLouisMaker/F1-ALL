@@ -74,7 +74,7 @@ export function TimingTower() {
                 <TeamAvatar
                   logo={c.logo}
                   color={c.col}
-                  size={30}
+                  size={24}
                   className="tlogo"
                 />
               ) : (
