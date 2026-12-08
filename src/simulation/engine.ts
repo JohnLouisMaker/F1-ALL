@@ -2,6 +2,7 @@
 // Também hospeda os utilitários compartilhados (tempos, aleatório).
 import { drsFactor, overtakeLunge } from "../ai/overtaking-agent";
 import { pitLossSeconds, shouldPit } from "../ai/pit-agent";
+import { practiceLapDone, practiceTick } from "../ai/practice-agent";
 import { directorOnRetirement, directorRandomCheck } from "../ai/race-director";
 import { nextCompound } from "../ai/strategy-agent";
 import { TEAMS } from "../data/teams";
@@ -9,7 +10,13 @@ import { TRACKS } from "../data/tracks";
 import type { Car, SessionState } from "../types";
 import { events, maybeRetire, tickNeutralisation } from "./events";
 import { tyreOffset, tyreWear } from "./tyres";
-import { updateWeather, weatherPace, weatherWearFactor } from "./weather";
+import {
+  tempPace,
+  tempWearFactor,
+  updateWeather,
+  weatherPace,
+  weatherWearFactor,
+} from "./weather";
 
 export const S: SessionState = {
   track: TRACKS[0],
@@ -102,9 +109,19 @@ export function basePace(
 export function paceForLap(c: Car): number {
   const race = S.type === "race";
   if (!race) {
-    return (
-      basePace(c, S.type) + (S.session === "Qualy" ? gauss(0.11) : gauss(0.16))
-    );
+    let t =
+      basePace(c, S.type) + (S.session === "Qualy" ? gauss(0.11) : gauss(0.16));
+    if (S.type === "practice" && c.pr) {
+      // Composto e desgaste passam a contar no treino (leve).
+      t += tyreOffset(c.tyre) + c.wear * 0.8 + tempPace();
+      // Volta de saída/entrada é lenta; nos boxes, a próxima é a de saída.
+      if (c.pr.pit !== "track") t += 9;
+      // Simulação de classificação: empurra; long run: ritmo de corrida.
+      const goal = c.pr.stints[c.pr.stint]?.goal;
+      if (goal === "qualisim") t -= 0.15;
+      else if (goal === "longrun") t += 0.25;
+    }
+    return t;
   }
   const lapFrac = clamp(c.p / Math.max(1, S.laps), 0, 1);
   const fuel =
@@ -127,6 +144,7 @@ export function step(dt: number): void {
   if (S.ended) return;
   S.clock += dt;
   const isRace = S.type === "race";
+  const isPractice = S.type === "practice";
   if (updateWeather(dt)) S.wxChanged = true;
   if (isRace) directorRandomCheck(S, dt);
   if (!isRace && S.clock >= S.dur) {
@@ -135,6 +153,15 @@ export function step(dt: number): void {
     return;
   }
 
+  // Treino livre: quantos carros estão fora dos boxes (calculado uma vez
+  // por tick; o agente usa para adiar a saída e buscar volta limpa).
+  let onTrack = 0;
+  if (isPractice) {
+    for (let i = 0; i < S.cars.length; i++) {
+      const pr = S.cars[i].pr;
+      if (pr && pr.pit !== "in") onTrack++;
+    }
+  }
   // ordem para tráfego
   const running = S.cars
     .filter((c) => !c.retired && !c.fin)
@@ -143,7 +170,14 @@ export function step(dt: number): void {
   for (let i = 0; i < running.length; i++) {
     const c = running[i];
     if (isRace && c.p >= S.laps) continue;
-    if (!isRace && S.clock < (c.startDelay ?? 0)) {
+    if (isPractice && c.pr) {
+      // Treino livre: a IA decide a saída dos boxes; parado lá, não avança.
+      practiceTick(c, S.clock, S.dur, onTrack);
+      if (c.pr.pit === "in") {
+        c.lt = paceForLap(c);
+        continue;
+      }
+    } else if (!isRace && S.clock < (c.startDelay ?? 0)) {
       c.lt = paceForLap(c);
       continue;
     }
@@ -202,6 +236,12 @@ export function step(dt: number): void {
 export function onLap(c: Car, lap: number): void {
   const isRace = S.type === "race";
   if (!isRace) {
+    if (S.type === "practice" && c.pr) {
+      // Transição de estado do treino (saída -> pista -> entrada -> boxes).
+      practiceLapDone(c, S.clock, S.dur);
+      // Desgaste passa a contar no treino (leve).
+      c.wear += tyreWear(c.tyre) * weatherWearFactor() * tempWearFactor();
+    }
     c.lt = paceForLap(c);
     return;
   }
@@ -248,6 +288,10 @@ export function endSession(): void {
   if (S.ended) return;
   S.ended = true;
   S.running = false;
+  // Fim do treino: todo mundo volta aos boxes.
+  if (S.type === "practice") {
+    for (const c of S.cars) if (c.pr) c.pr.pit = "in";
+  }
 }
 
 export function order(): Car[] {

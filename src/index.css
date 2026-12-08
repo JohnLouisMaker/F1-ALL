@@ -673,6 +673,22 @@ input[type="checkbox"] {
   min-width: 0;
   line-height: 1.18;
 }
+/* Código do piloto + etiqueta BOXES na mesma linha (treino livre). */
+.tdrv-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.pit-tag {
+  font: 700 8.5px/1 var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--mu);
+  border: 1px solid var(--ln);
+  border-radius: 3px;
+  padding: 2px 3px;
+  white-space: nowrap;
+}
 .tdrv b {
   font: 800 14px/1.15 var(--mono);
   letter-spacing: 0.03em;
@@ -1744,3 +1760,4 @@ kbd {
     display: none;
   }
 }
+

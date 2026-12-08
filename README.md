@@ -35,11 +35,25 @@ npm run preview
 - **Corrida completa**: largada em grid, pneus macio/médio/duro, desgaste,
   pit stops, ar sujo e abandonos.
 - **Clima**: seco, nublado ou chuva durante a sessão, afetando ritmo e desgaste.
+  O selo de clima mostra também as temperaturas do ar e da pista (°C), que
+  derivam devagar (sol esquenta, chuva esfria) e influenciam aderência e
+  desgaste.
+- **IA de treino livre (TL1/TL2/TL3)**: todos começam nos boxes e saem aos
+  poucos, em momentos diferentes. Cada piloto tem um programa de 3–5 stints
+  (volta de instalação, long run, simulação de classificação) e um traço
+  próprio sorteado no reset, então cada sessão é diferente. A IA decide a
+  saída olhando tempo restante, clima e previsão (chuva chegando = sair
+  agora; chuva agora = esperar a janela seca), temperatura da pista
+  (quente = stint mais curto; fria = esperar aderência) e tráfego (pista
+  lotada = adiar para buscar volta limpa). Na torre, quem está nos boxes
+  aparece com a etiqueta **BOXES** e não é desenhado na pista. No fim da
+  sessão, todos voltam aos boxes. Classificação e corrida não mudam.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
-- **Agentes de IA**: estratégia (stints e compostos), pit (janela ideal) e diretor
-  de prova (bandeiras e neutralizações).
+- **Agentes de IA**: estratégia (stints e compostos), pit (janela ideal),
+  diretor de prova (bandeiras e neutralizações) e treino livre (saídas dos
+  boxes, stints e ajustes).
 - **Força das equipes e pilotos**: slider de carro + slider por piloto
   (22 pilotos, 11 equipes) e presets _Padrão 2026_, _Equilíbrio_,
   _Aleatório_ e _Inverter grid_. Preferências salvas no `localStorage`.
@@ -88,11 +102,28 @@ f1-race-control/
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts
     ├── ai/               # strategy-agent.ts, pit-agent.ts,
-    │                     # overtaking-agent.ts, race-director.ts
+    │                     # overtaking-agent.ts, race-director.ts,
+    │                     # practice-agent.ts
     ├── ui/               # canvas-renderer.ts
     ├── hooks/            # useSimTick.ts
     └── services/         # storage.ts (localStorage "f1rc:*")
 ```
+
+## Como testar a IA de treino livre
+
+1. Rode `npm run dev` e escolha **TL1** (tecla `1`).
+2. Dê play em velocidade alta (100x ou 200x).
+3. Observe na **torre**: no início quase todos com **BOXES**; os carros vão
+   saindo aos poucos e a etiqueta some quando entram na pista. Quem já fez
+   volta mantém a melhor volta mesmo parado nos boxes.
+4. Observe no **canvas**: a pista começa vazia e vai enchendo; carro nos
+   boxes não aparece na pista.
+5. Observe o **selo de clima**: temperaturas do ar e da pista mudam devagar;
+   com pista quente os stints ficam mais curtos.
+6. Reinicie a sessão (`R`) e repita: as saídas, os stints e o clima mudam —
+   nenhuma sessão é igual à anterior.
+7. **"Simular tudo"** também funciona: a sessão inteira é simulada em
+   segundos e o resultado final mostra as melhores voltas de cada piloto.
 
 ## Preferências salvas
 

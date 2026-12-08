@@ -62,6 +62,37 @@ export interface SessionMeta {
   badge: string;
 }
 
+/** Onde o carro está no treino livre. */
+export type PitState = "in" | "outlap" | "track" | "inlap";
+
+/** Objetivo do stint no treino livre. */
+export type PracticeGoal = "install" | "longrun" | "qualisim";
+
+export interface PracticeStint {
+  /** Voltas rápidas do stint (sem contar a volta de saída e a de entrada). */
+  laps: number;
+  tyre: Tyre;
+  goal: PracticeGoal;
+}
+
+/** Programa e estado de boxes de um carro no treino livre (só type "practice"). */
+export interface PracticeState {
+  /** Estado atual: nos boxes, volta de saída, na pista ou volta de entrada. */
+  pit: PitState;
+  /** Stints planejados para a sessão (3–5). */
+  stints: PracticeStint[];
+  /** Hora da sessão (s) planejada para a saída de cada stint. */
+  exits: number[];
+  /** Índice do stint atual. */
+  stint: number;
+  /** Voltas rápidas restantes no stint atual. */
+  lapsLeft: number;
+  /** Hora da sessão (s) em que o carro sai dos boxes (pode ser adiada pela IA). */
+  nextExitAt: number;
+  /** Traço do piloto (0 = calmo, 1 = ansioso): afeta saídas e stints. */
+  eagerness: number;
+}
+
 export interface Car {
   ti: number;
   di: number;
@@ -94,6 +125,8 @@ export interface Car {
   gridPos?: number;
   strategy?: Tyre[];
   startDelay?: number;
+  /** Programa de treino livre (só em TL1/TL2/TL3). */
+  pr?: PracticeState;
   /** Tempo da volta atual (alvo). */
   lt: number;
 }

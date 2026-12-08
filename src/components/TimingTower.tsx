@@ -81,7 +81,12 @@ export function TimingTower() {
                 <span className="tbar2" style={{ background: c.col }}></span>
               )}
               <span className="tdrv">
-                <b>{c.code}</b>
+                <span className="tdrv-line">
+                  <b>{c.code}</b>
+                  {S.type === "practice" && c.pr?.pit === "in" && (
+                    <span className="pit-tag">BOXES</span>
+                  )}
+                </span>
               </span>
               {isRace ? (
                 <span className={`ttyre ${c.tyre}`} title="Composto">

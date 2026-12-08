@@ -1,4 +1,5 @@
 // Montagem da sessão: grid de largada, carros, estratégias iniciais.
+import { planPractice } from "../ai/practice-agent";
 import { planStrategy } from "../ai/strategy-agent";
 import { SES_META, TEAMS } from "../data/teams";
 import type { Car } from "../types";
@@ -82,6 +83,10 @@ export function reset(): void {
       c.tyre = gi < 10 ? "S" : gi < 16 ? "M" : "H";
       // estratégia inicial (agente de estratégia)
       c.strategy = planStrategy(c.tyre, S.laps);
+    } else if (S.type === "practice") {
+      // Treino livre: todos começam nos boxes com o programa da IA.
+      c.pr = planPractice(c, S.dur);
+      c.startDelay = undefined;
     } else {
       c.p = 0;
       c.floor = 0;
