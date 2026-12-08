@@ -1,12 +1,32 @@
 // Desenho da pista no canvas: traçado, setores, carros, nomes e largada.
 // Imperativo (fora do React): o loop da simulação chama draw() a cada frame.
 // O canvas é ligado pelo componente TrackCanvas via bindCanvas().
-import { S, clamp } from "../simulation/engine";
 import { SES_META } from "../data/teams";
+import { S, clamp } from "../simulation/engine";
 import type { Car } from "../types";
 
 // Opções de desenho, controladas pelos checkboxes de "nomes" e "setores".
-export const uiFlags = { showNames: true, showSectors: true };
+export const uiFlags = { showNames: true, showSectors: true, zoom: 1 };
+
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 3.5;
+
+// Deslocamento da pista (em px de tela) aplicado depois do zoom.
+const view = { panX: 0, panY: 0 };
+
+type ViewState = { zoom: number; panned: boolean };
+let viewListener: ((v: ViewState) => void) | null = null;
+
+/** Notifica mudanças de zoom/panorama (a UI mostra o percentual). */
+export function subscribeView(fn: ((v: ViewState) => void) | null): void {
+  viewListener = fn;
+}
+function notifyView(): void {
+  viewListener?.({
+    zoom: uiFlags.zoom,
+    panned: Math.abs(view.panX) > 0.5 || Math.abs(view.panY) > 0.5,
+  });
+}
 
 let cv: HTMLCanvasElement | null = null;
 let g: CanvasRenderingContext2D | null = null;
@@ -28,9 +48,13 @@ export function resizeCanvas(): void {
   draw();
 }
 
-let map = { sx: 1, sy: 1, ox: 0, oy: 0 };
+type BaseMap = { sx: number; sy: number; ox: number; oy: number };
+type Map = { sx: number; sy: number; ox: number; oy: number };
 
-export function fitTrack(): void {
+let map: Map = { sx: 1, sy: 1, ox: 0, oy: 0 };
+
+/** Escala que faz a pista caber na tela (zoom = 1, sem deslocamento). */
+function baseMap(): BaseMap {
   const t = S.track;
   const W = S.W;
   const H = S.H;
@@ -42,7 +66,88 @@ export function fitTrack(): void {
   const m = Math.min(sx, sy);
   sx = Math.min(sx, m * 1.45);
   sy = Math.min(sy, m * 1.45);
-  map = { sx, sy, ox: (W - t.w * sx) / 2, oy: (H - t.h * sy) / 2 };
+  return { sx, sy, ox: (W - t.w * sx) / 2, oy: (H - t.h * sy) / 2 };
+}
+
+/** Map para um dado zoom/panorama (zoom ancorado no centro do canvas). */
+function computeMap(zoom: number, panX: number, panY: number): Map {
+  const b = baseMap();
+  const cx = S.W / 2;
+  const cy = S.H / 2;
+  return {
+    sx: b.sx * zoom,
+    sy: b.sy * zoom,
+    ox: cx + (b.ox - cx) * zoom + panX,
+    oy: cy + (b.oy - cy) * zoom + panY,
+  };
+}
+
+/** Limita o deslocamento para a pista não sumir da tela. */
+function clampPan(): void {
+  const b = baseMap();
+  const z = uiFlags.zoom;
+  const tw = S.track.w * b.sx * z;
+  const th = S.track.h * b.sy * z;
+  const maxX = Math.max(24, (tw - S.W) / 2 + 48);
+  const maxY = Math.max(24, (th - S.H) / 2 + 48);
+  view.panX = clamp(view.panX, -maxX, maxX);
+  view.panY = clamp(view.panY, -maxY, maxY);
+}
+
+export function fitTrack(): void {
+  clampPan();
+  map = computeMap(uiFlags.zoom, view.panX, view.panY);
+}
+
+/** Aplica zoom mantendo fixo o ponto `anchor` (px do canvas), se houver. */
+export function setZoom(next: number, anchor?: { x: number; y: number }): void {
+  const zNext = clamp(next, MIN_ZOOM, MAX_ZOOM);
+  if (Math.abs(zNext - uiFlags.zoom) < 0.0001) return;
+  const zOld = uiFlags.zoom;
+  const ax = anchor?.x ?? S.W / 2;
+  const ay = anchor?.y ?? S.H / 2;
+  const old = computeMap(zOld, view.panX, view.panY);
+  const tx = (ax - old.ox) / old.sx;
+  const ty = (ay - old.oy) / old.sy;
+  const b = baseMap();
+  const cx = S.W / 2;
+  const cy = S.H / 2;
+  uiFlags.zoom = zNext;
+  view.panX = ax - tx * b.sx * zNext - cx - (b.ox - cx) * zNext;
+  view.panY = ay - ty * b.sy * zNext - cy - (b.oy - cy) * zNext;
+  clampPan();
+  draw();
+  notifyView();
+}
+
+export function zoomBy(factor: number, anchor?: { x: number; y: number }): void {
+  setZoom(uiFlags.zoom * factor, anchor);
+}
+
+/** Move a pista em px de tela (usado pelo arrastar do mouse/dedo). */
+export function panBy(dx: number, dy: number): void {
+  view.panX += dx;
+  view.panY += dy;
+  clampPan();
+  draw();
+  notifyView();
+}
+
+/** Volta ao enquadramento original: zoom 100% e pista centralizada. */
+export function resetView(): void {
+  uiFlags.zoom = 1;
+  view.panX = 0;
+  view.panY = 0;
+  draw();
+  notifyView();
+}
+
+export function isViewReset(): boolean {
+  return (
+    Math.abs(uiFlags.zoom - 1) < 0.001 &&
+    Math.abs(view.panX) < 0.5 &&
+    Math.abs(view.panY) < 0.5
+  );
 }
 
 export const px = (p: [number, number]): number => map.ox + p[0] * map.sx;
@@ -195,7 +300,9 @@ export function draw(): void {
   const center: [number, number] = [W / 2, H / 2];
   const labelRects: number[][] = [];
   // carros que já terminaram ficam estacionados lado a lado na linha de chegada
-  const fins = S.cars.filter((c) => c.fin).sort((a, b) => (a.finishTime ?? 0) - (b.finishTime ?? 0));
+  const fins = S.cars
+    .filter((c) => c.fin)
+    .sort((a, b) => (a.finishTime ?? 0) - (b.finishTime ?? 0));
   const sfP = ptAt(0);
   const sfT = tangentAt(0);
   const sfN: [number, number] = [-sfT[1], sfT[0]];
@@ -222,7 +329,10 @@ export function draw(): void {
       y = py(p);
     }
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
-    const isLeader = !c.fin && S.cars.some((o) => o !== c && !o.retired && !o.fin && o.p > c.p) === false;
+    const isLeader =
+      !c.fin &&
+      S.cars.some((o) => o !== c && !o.retired && !o.fin && o.p > c.p) ===
+        false;
 
     // halo
     ctx.beginPath();
@@ -248,7 +358,8 @@ export function draw(): void {
     if (showNames && !(c.fin && finPos.has(c))) {
       const t = tangentAt(f);
       let n: [number, number] = [-t[1], t[0]];
-      if ((x - center[0]) * n[0] + (y - center[1]) * n[1] < 0) n = [-n[0], -n[1]];
+      if ((x - center[0]) * n[0] + (y - center[1]) * n[1] < 0)
+        n = [-n[0], -n[1]];
       const off = r + 9;
       const lx = x + n[0] * off;
       const ly = y + n[1] * off;
@@ -259,7 +370,12 @@ export function draw(): void {
       const rect = [bx - 1, by - 8.5, w + 2, 17];
       const hit = labelRects.some(
         (rr) =>
-          !(rect[0] + rect[2] < rr[0] || rect[0] > rr[0] + rr[2] || rect[1] + rect[3] < rr[1] || rect[1] > rr[1] + rr[3]),
+          !(
+            rect[0] + rect[2] < rr[0] ||
+            rect[0] > rr[0] + rr[2] ||
+            rect[1] + rect[3] < rr[1] ||
+            rect[1] > rr[1] + rr[3]
+          ),
       );
       if (!hit) {
         labelRects.push(rect);

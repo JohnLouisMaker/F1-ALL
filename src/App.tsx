@@ -1,21 +1,22 @@
-import { useEffect, useRef } from "react";
-import { TRACKS } from "./data/tracks";
+import { useEffect, useRef, useState } from "react";
+import { Controls } from "./components/Controls";
+import { RaceDirectorPanel } from "./components/RaceDirectorPanel";
+import { Results } from "./components/Results";
+import { loadTeams, TeamsPanel } from "./components/TeamsPanel";
+import { TimingTower } from "./components/TimingTower";
+import { TrackCanvas } from "./components/TrackCanvas";
 import { SES } from "./data/sessions";
 import { SES_META } from "./data/teams";
-import { store } from "./services/storage";
-import { S, step } from "./simulation/engine";
-import { reset } from "./simulation/race";
-import { events } from "./simulation/events";
-import { emitSim } from "./simulation/simBus";
+import { TRACKS } from "./data/tracks";
 import { useSimTick } from "./hooks/useSimTick";
-import { draw } from "./ui/canvas-renderer";
-import { loadTeams, TeamsPanel } from "./components/TeamsPanel";
-import { Controls } from "./components/Controls";
-import { TrackCanvas } from "./components/TrackCanvas";
-import { TimingTower } from "./components/TimingTower";
-import { Results } from "./components/Results";
-import { TrackFacts } from "./components/TrackFacts";
+import { store } from "./services/storage";
+import { clockText, countText } from "./simulation/derived";
+import { S, step } from "./simulation/engine";
+import { events } from "./simulation/events";
+import { reset } from "./simulation/race";
+import { emitSim } from "./simulation/simBus";
 import type { SessionName } from "./types";
+import { draw } from "./ui/canvas-renderer";
 
 interface Actions {
   togglePlay?: () => void;
@@ -29,6 +30,9 @@ export default function App() {
   useSimTick();
   const lastTsRef = useRef(0);
   const actionsRef = useRef<Actions>({});
+  const [page, setPage] = useState<"race" | "teams">(
+    window.location.hash === "#teams" ? "teams" : "race",
+  );
 
   const resetSession = () => {
     reset();
@@ -95,7 +99,13 @@ export default function App() {
     draw();
   };
 
-  actionsRef.current = { togglePlay, resetSession, nextTrack, prevTrack, selectSession };
+  actionsRef.current = {
+    togglePlay,
+    resetSession,
+    nextTrack,
+    prevTrack,
+    selectSession,
+  };
 
   // Init + loop de simulação (igual ao controller da versão anterior).
   useEffect(() => {
@@ -105,13 +115,17 @@ export default function App() {
     const prevT = store.get("track", 0) % TRACKS.length;
     S.track = TRACKS[prevT];
     const savedSession = store.get("session", "Corrida");
-    S.session = (SES as string[]).includes(savedSession) ? (savedSession as SessionName) : "Corrida";
+    S.session = (SES as string[]).includes(savedSession)
+      ? (savedSession as SessionName)
+      : "Corrida";
     resetSession();
 
     let raf = 0;
     let lastTower = 0;
     const loop = (ts: number) => {
-      const dtReal = lastTsRef.current ? Math.min((ts - lastTsRef.current) / 1000, 0.12) : 0;
+      const dtReal = lastTsRef.current
+        ? Math.min((ts - lastTsRef.current) / 1000, 0.12)
+        : 0;
       lastTsRef.current = ts;
       if (S.running && !S.ended) {
         const dt = dtReal * S.speed;
@@ -159,6 +173,13 @@ export default function App() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const onHashChange = () =>
+      setPage(window.location.hash === "#teams" ? "teams" : "race");
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
   const meta = SES_META[S.session];
   const liveOn = S.running && !S.ended;
   const liveTxt = events.sc
@@ -186,53 +207,96 @@ export default function App() {
         </div>
         <div className="head-sp"></div>
         <div className="head-actions">
+          <button
+            className="nav-page"
+            onClick={() => {
+              window.location.hash = page === "teams" ? "" : "teams";
+            }}
+            title={
+              page === "teams"
+                ? "Voltar ao simulador"
+                : "Configurar equipes e pilotos"
+            }
+          >
+            {page === "teams" ? "← Corrida" : "⚙ Equipes"}
+          </button>
           <span className={`live${liveOn ? " on" : ""}`} id="live">
             <i></i>
             <span id="liveTxt">{liveTxt}</span>
           </span>
-          <button className="ghost" id="theme" title="Alternar tema" onClick={toggleTheme}>
+          <button
+            className="ghost"
+            id="theme"
+            title="Alternar tema"
+            onClick={toggleTheme}
+          >
             ◐
           </button>
         </div>
       </header>
 
-      <main className="layout">
-        <div className="col">
-          <section className="card" id="trackCard">
-            <Controls
-              onSelectTrack={selectTrack}
-              onPrevTrack={prevTrack}
-              onNextTrack={nextTrack}
-              onSelectSession={selectSession}
-              onTogglePlay={togglePlay}
-              onReset={resetSession}
-              onSimulateAll={simulateAll}
-              onSpeed={changeSpeed}
-            />
-            <TrackCanvas />
+      {page === "teams" ? (
+        <main className="teams-page">
+          <TeamsPanel />
+        </main>
+      ) : (
+        <main className="pit-wall">
+          <aside className="timing-column">
+            <div className="column-head">
+              <h2>Torre de tempos</h2>
+              <span>{countText()}</span>
+            </div>
+            <section className="timing-panel">
+              <TimingTower />
+            </section>
+          </aside>
+
+          <section className="track-column" id="trackCard">
+            <div className="track-toolbar">
+              <Controls
+                onSelectTrack={selectTrack}
+                onPrevTrack={prevTrack}
+                onNextTrack={nextTrack}
+                onSelectSession={selectSession}
+                onTogglePlay={togglePlay}
+                onReset={resetSession}
+                onSimulateAll={simulateAll}
+                onSpeed={changeSpeed}
+              />
+            </div>
+            <div className="track-stage">
+              <div className="track-hud">
+                <div>
+                  <strong>{S.track.name}</strong>
+                  <span>
+                    {S.track.city} · {S.track.country} •{" "}
+                    {(S.track.length / 1000).toFixed(3)} km
+                  </span>
+                </div>
+                <div className="lap-counter">
+                  <span>Volta</span>
+                  <strong>{clockText()}</strong>
+                </div>
+              </div>
+              <TrackCanvas />
+            </div>
             <div className="hint" id="hint">
               {hint}
             </div>
           </section>
 
+          <RaceDirectorPanel />
           <Results />
-          <TeamsPanel />
-        </div>
-
-        <aside className="col">
-          <section className="card side-card">
-            <TimingTower />
-          </section>
-          <TrackFacts />
-        </aside>
-      </main>
+        </main>
+      )}
 
       <footer>
-        Simulação simplificada — tempos e resultados são estimativas, não dados oficiais. Traçados:{" "}
-        <b>bacinger/f1-circuits</b> (dados abertos, ODbL).
+        Simulação simplificada — tempos e resultados são estimativas, não dados
+        oficiais. Traçados: <b>bacinger/f1-circuits</b> (dados abertos, ODbL).
         <br />
-        Atalhos: <kbd>espaço</kbd> play/pausa · <kbd>R</kbd> reiniciar · <kbd>←</kbd> <kbd>→</kbd> trocar
-        pista · <kbd>1</kbd>…<kbd>6</kbd> sessão
+        Atalhos: <kbd>espaço</kbd> play/pausa · <kbd>R</kbd> reiniciar ·{" "}
+        <kbd>←</kbd> <kbd>→</kbd> trocar pista · <kbd>1</kbd>…<kbd>6</kbd>{" "}
+        sessão
       </footer>
     </>
   );

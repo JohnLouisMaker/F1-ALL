@@ -1,10 +1,10 @@
 // Montagem da sessão: grid de largada, carros, estratégias iniciais.
-import { S, basePace, paceForLap, perfOf, lapsFor, gauss } from "./engine";
-import { TEAMS, SES_META } from "../data/teams";
 import { planStrategy } from "../ai/strategy-agent";
-import { initWeather } from "./weather";
-import { resetEvents } from "./events";
+import { SES_META, TEAMS } from "../data/teams";
 import type { Car } from "../types";
+import { S, basePace, gauss, lapsFor, paceForLap, perfOf } from "./engine";
+import { resetEvents } from "./events";
+import { initWeather } from "./weather";
 
 export function reset(): void {
   const meta = SES_META[S.session];
@@ -13,7 +13,10 @@ export function reset(): void {
   S.ended = false;
   S.running = false;
   S.dur = meta.dur || 0;
-  S.laps = S.type === "race" ? lapsFor(S.track, S.session === "Sprint" ? "sprint" : "race") : 0;
+  S.laps =
+    S.type === "race"
+      ? lapsFor(S.track, S.session === "Sprint" ? "sprint" : "race")
+      : 0;
   S.fastest = null;
   initWeather();
   resetEvents();
@@ -24,7 +27,11 @@ export function reset(): void {
   const temp: { ti: number; di: number; q: number }[] = [];
   TEAMS.forEach((tm, ti) =>
     tm.d.forEach((dr, di) => {
-      temp.push({ ti, di, q: basePace({ perf: perfOf(ti, di), form: gauss(0.22) }, "quali") });
+      temp.push({
+        ti,
+        di,
+        q: basePace({ perf: perfOf(ti, di), form: gauss(0.22) }, "quali"),
+      });
     }),
   );
   temp.sort((a, b) => a.q - b.q);
@@ -37,6 +44,7 @@ export function reset(): void {
         ti,
         di,
         code: dr.code,
+        name: dr.name,
         num: dr.num,
         col: tm.color,
         team: tm.name,
@@ -84,7 +92,8 @@ export function reset(): void {
   });
   S.cars = cars;
   S.grid = gridOrder;
-  if (isRace) cars.forEach((c) => {
-    c.gridPos = gridOrder.indexOf(`${c.ti}-${c.di}`);
-  });
+  if (isRace)
+    cars.forEach((c) => {
+      c.gridPos = gridOrder.indexOf(`${c.ti}-${c.di}`);
+    });
 }

@@ -1,10 +1,38 @@
-import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
+import { useEffect, useState } from "react";
+import mclarenLogo from "../../assets/logos/logo/mclaren.png";
+import ferrariLogo from "../../assets/logos/logo/ferrari.png";
+import mercedesLogo from "../../assets/logos/logo/mercedes.png";
+import redbullLogo from "../../assets/logos/logo/redbull.png";
+import williamsLogo from "../../assets/logos/logo/williams.png";
+import astonLogo from "../../assets/logos/logo/aston.png";
+import racingBullsLogo from "../../assets/logos/logo/racingbulls.png";
+import haasLogo from "../../assets/logos/logo/haas.png";
+import audiLogo from "../../assets/logos/logo/audi.png";
+import alpineLogo from "../../assets/logos/logo/alpine.png";
+import cadillacLogo from "../../assets/logos/logo/cadillac.png";
 import { BASE_TEAMS, TEAMS } from "../data/teams";
-import { S, clamp, recalcForm, rnd } from "../simulation/engine";
 import { store } from "../services/storage";
+import { S, clamp, recalcForm, rnd } from "../simulation/engine";
 import { emitSim } from "../simulation/simBus";
+import type { TeamLogo } from "../types";
 import { draw } from "../ui/canvas-renderer";
+import { TeamAvatar, TeamLogoDialog } from "./TeamLogoEditor";
+
+/** Logos empacotados com o app, na mesma ordem de TEAMS. */
+const DEFAULT_LOGOS: string[] = [
+  mclarenLogo,
+  ferrariLogo,
+  mercedesLogo,
+  redbullLogo,
+  williamsLogo,
+  astonLogo,
+  racingBullsLogo,
+  haasLogo,
+  audiLogo,
+  alpineLogo,
+  cadillacLogo,
+];
 
 const cleanName = (s: string, max: number): string =>
   String(s || "")
@@ -18,49 +46,89 @@ const cleanCode = (s: string): string =>
     .toUpperCase()
     .slice(0, 3);
 
+type SavedDriver = { code?: string; name?: string; num?: number; r?: number };
 type SavedTeam = {
   name?: string;
   car?: number;
-  d?: Array<number | { code?: string; r?: number }>;
+  d?: Array<number | SavedDriver>;
+  logo?: { src?: string; x?: number; y?: number; z?: number } | null;
 };
 
+const LOGO_SRC_OK = /^(data:image\/|https?:\/\/|\/)/;
+const MAX_LOGO_CHARS = 3_000_000;
+
+function sanitizeLogo(raw: SavedTeam["logo"]): TeamLogo | null {
+  if (!raw || typeof raw.src !== "string") return null;
+  if (raw.src.length > MAX_LOGO_CHARS || !LOGO_SRC_OK.test(raw.src)) return null;
+  const z = clamp(Number(raw.z) || 1, 1, 3);
+  const max = (z - 1) / (2 * z);
+  return {
+    src: raw.src,
+    z,
+    x: clamp(Number(raw.x) || 0, -max, max),
+    y: clamp(Number(raw.y) || 0, -max, max),
+  };
+}
+
 export function saveTeams(): void {
-  store.set(
-    "teams",
-    TEAMS.map((t) => ({ name: t.name, car: t.car, d: t.d.map((x) => ({ code: x.code, r: x.r })) })),
-  );
+  try {
+    store.set(
+      "teams",
+      TEAMS.map((t) => ({
+        name: t.name,
+        car: t.car,
+        logo: t.logo
+          ? { src: t.logo.src, x: t.logo.x, y: t.logo.y, z: t.logo.z }
+          : null,
+        d: t.d.map((x) => ({ code: x.code, name: x.name, num: x.num, r: x.r })),
+      })),
+    );
+  } catch {
+    /* imagem grande demais para o localStorage: mantém as demais edições */
+  }
 }
 
 export function loadTeams(): void {
   const saved = store.get<SavedTeam[] | null>("teams", null);
   if (saved && saved.length === TEAMS.length) {
     saved.forEach((t, i) => {
-      if (typeof t.name === "string" && cleanName(t.name, 20)) TEAMS[i].name = cleanName(t.name, 20);
-      if (typeof t.car === "number") TEAMS[i].car = t.car;
+      if (typeof t.name === "string" && cleanName(t.name, 20))
+        TEAMS[i].name = cleanName(t.name, 20);
+      if (typeof t.car === "number") TEAMS[i].car = clamp(t.car, 40, 100);
+      const logo = sanitizeLogo(t.logo);
+      if (logo) TEAMS[i].logo = logo;
       TEAMS[i].d.forEach((d, j) => {
         const sd = t.d && t.d[j];
-        if (sd && typeof sd === "object") {
-          if (typeof sd.code === "string" && cleanCode(sd.code)) d.code = cleanCode(sd.code);
-          if (typeof sd.r === "number") d.r = sd.r;
-        } else if (typeof sd === "number") {
-          d.r = sd;
+        if (typeof sd === "number") d.r = clamp(sd, 40, 100);
+        else if (sd) {
+          if (typeof sd.code === "string" && cleanCode(sd.code))
+            d.code = cleanCode(sd.code);
+          if (typeof sd.name === "string" && cleanName(sd.name, 30))
+            d.name = cleanName(sd.name, 30);
+          if (typeof sd.num === "number")
+            d.num = Math.max(1, Math.min(99, Math.round(sd.num)));
+          if (typeof sd.r === "number") d.r = clamp(sd.r, 40, 100);
         }
       });
     });
   }
 }
 
-interface NameInputProps {
+interface TextInputProps {
   value: string;
   maxLength: number;
   className: string;
   ariaLabel: string;
-  /** Recebe o texto digitado e devolve o valor que ficou salvo (ou o antigo, se inválido). */
   onCommit: (raw: string) => string;
 }
 
-/** Campo de texto que confirma a edição ao sair do campo ou com Enter. */
-function NameInput({ value, maxLength, className, ariaLabel, onCommit }: NameInputProps) {
+function TextInput({
+  value,
+  maxLength,
+  className,
+  ariaLabel,
+  onCommit,
+}: TextInputProps) {
   const [v, setV] = useState(value);
   useEffect(() => setV(value), [value]);
   const commit = () => setV(onCommit(v));
@@ -80,12 +148,19 @@ function NameInput({ value, maxLength, className, ariaLabel, onCommit }: NameInp
   );
 }
 
-/** Painel de equipes e pilotos: força do carro/piloto, presets e nomes editáveis. */
 export function TeamsPanel() {
   const [, setVersion] = useState(0);
+  const [logoTi, setLogoTi] = useState<number | null>(null);
   const bump = () => setVersion((v) => v + 1);
 
-  const afterNameEdit = () => {
+  const applyLogo = (ti: number, logo: TeamLogo | null) => {
+    TEAMS[ti].logo = logo;
+    saveTeams();
+    setLogoTi(null);
+    bump();
+  };
+
+  const refreshCars = () => {
     bump();
     if (S.cars.length) {
       emitSim();
@@ -103,7 +178,7 @@ export function TeamsPanel() {
         if (c.ti === ti) c.team = v;
       });
       saveTeams();
-      afterNameEdit();
+      refreshCars();
       return v;
     };
 
@@ -117,28 +192,50 @@ export function TeamsPanel() {
         if (c.ti === ti && c.di === di) c.code = v;
       });
       saveTeams();
-      afterNameEdit();
+      refreshCars();
       return v;
     };
+
+  const commitDriverName =
+    (ti: number, di: number) =>
+    (raw: string): string => {
+      const v = cleanName(raw, 30);
+      if (!v) return TEAMS[ti].d[di].name;
+      TEAMS[ti].d[di].name = v;
+      S.cars.forEach((c) => {
+        if (c.ti === ti && c.di === di) c.name = v;
+      });
+      saveTeams();
+      refreshCars();
+      return v;
+    };
+
+  const commitDriverNumber = (ti: number, di: number, raw: string): void => {
+    const n = Number.parseInt(raw, 10);
+    if (!Number.isFinite(n)) return;
+    const v = Math.max(1, Math.min(99, n));
+    TEAMS[ti].d[di].num = v;
+    S.cars.forEach((c) => {
+      if (c.ti === ti && c.di === di) c.num = v;
+    });
+    saveTeams();
+    refreshCars();
+  };
 
   const onCarInput = (ti: number, v: number) => {
     TEAMS[ti].car = v;
     saveTeams();
-    if (S.cars.length) {
-      S.cars.forEach(recalcForm);
-      if (!S.running) emitSim();
-    }
+    if (S.cars.length) S.cars.forEach(recalcForm);
     bump();
+    if (S.cars.length && !S.running) emitSim();
   };
 
   const onDriverInput = (ti: number, di: number, v: number) => {
     TEAMS[ti].d[di].r = v;
     saveTeams();
-    if (S.cars.length) {
-      S.cars.forEach(recalcForm);
-      if (!S.running) emitSim();
-    }
+    if (S.cars.length) S.cars.forEach(recalcForm);
     bump();
+    if (S.cars.length && !S.running) emitSim();
   };
 
   const applyPreset = (p: string) => {
@@ -165,12 +262,16 @@ export function TeamsPanel() {
         t.d.forEach((d, j) => {
           d.r = BASE_TEAMS[i].d[j].r;
           d.code = BASE_TEAMS[i].d[j].code;
+          d.name = BASE_TEAMS[i].d[j].name;
+          d.num = BASE_TEAMS[i].d[j].num;
         });
       });
     }
     S.cars.forEach((c) => {
       c.team = TEAMS[c.ti].name;
       c.code = TEAMS[c.ti].d[c.di].code;
+      c.name = TEAMS[c.ti].d[c.di].name;
+      c.num = TEAMS[c.ti].d[c.di].num;
     });
     saveTeams();
     bump();
@@ -184,28 +285,35 @@ export function TeamsPanel() {
   return (
     <section className="card" id="teamsCard">
       <div className="teams-head">
-        <h2>Força das equipes e pilotos</h2>
+        <h2>Equipes e pilotos</h2>
         <div className="presets">
-          <button data-preset="default" onClick={() => applyPreset("default")}>
-            Padrão 2026
-          </button>
-          <button data-preset="even" onClick={() => applyPreset("even")}>
-            Equilíbrio
-          </button>
-          <button data-preset="random" onClick={() => applyPreset("random")}>
-            🎲 Aleatório
-          </button>
-          <button data-preset="invert" onClick={() => applyPreset("invert")}>
-            Inverter grid
-          </button>
+          <button onClick={() => applyPreset("default")}>Padrão 2026</button>
+          <button onClick={() => applyPreset("even")}>Equilíbrio</button>
+          <button onClick={() => applyPreset("random")}>🎲 Aleatório</button>
+          <button onClick={() => applyPreset("invert")}>Inverter grid</button>
         </div>
       </div>
-      <div className="grid-teams" id="tm">
+      <form className="grid-teams" id="tm" onSubmit={(e) => e.preventDefault()}>
         {TEAMS.map((tm, ti) => (
-          <div className="team" key={ti}>
+          <fieldset className="team" key={ti}>
+            <legend className="team-legend">
+              <button
+                type="button"
+                className="team-logo-btn"
+                title={
+                  tm.logo
+                    ? "Trocar ou ajustar a imagem da equipe"
+                    : "Adicionar imagem da equipe"
+                }
+                aria-label={`Imagem da equipe ${tm.name}`}
+                onClick={() => setLogoTi(ti)}
+              >
+                <TeamAvatar logo={tm.logo} color={tm.color} size={20} />
+              </button>
+              Equipe
+            </legend>
             <div className="team-top">
-              <span className="sw" style={{ background: tm.color }}></span>
-              <NameInput
+              <TextInput
                 className="tname-in"
                 value={tm.name}
                 maxLength={20}
@@ -214,8 +322,8 @@ export function TeamsPanel() {
               />
               <span className="tval">{tm.car}</span>
             </div>
-            <div className="carline">
-              <span className="carlbl">carro</span>
+            <label className="carline">
+              <span className="carlbl">força</span>
               <input
                 type="range"
                 min={40}
@@ -223,36 +331,70 @@ export function TeamsPanel() {
                 value={tm.car}
                 onChange={(e) => onCarInput(ti, +e.target.value)}
                 style={{ "--thumb": tm.color } as CSSProperties}
-                aria-label={`Carro ${tm.name}`}
+                aria-label={`Força da equipe ${tm.name}`}
               />
-            </div>
+            </label>
             {tm.d.map((dr, di) => (
-              <div className="drv" key={di}>
-                <NameInput
-                  className="dcode-in"
-                  value={dr.code}
-                  maxLength={3}
-                  ariaLabel="Código do piloto"
-                  onCommit={commitDriverCode(ti, di)}
-                />
-                <input
-                  type="range"
-                  min={40}
-                  max={100}
-                  value={dr.r}
-                  onChange={(e) => onDriverInput(ti, di, +e.target.value)}
-                  style={{ "--thumb": tm.color } as CSSProperties}
-                  aria-label={`Piloto ${dr.code}`}
-                />
-                <span className="tval">{dr.r}</span>
+              <div className="driver-form" key={di}>
+                <div className="driver-name-row">
+                  <TextInput
+                    className="dname-in"
+                    value={dr.name}
+                    maxLength={30}
+                    ariaLabel="Nome completo do piloto"
+                    onCommit={commitDriverName(ti, di)}
+                  />
+                  <label className="driver-num">
+                    <span>Nº</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={dr.num}
+                      onChange={(e) =>
+                        commitDriverNumber(ti, di, e.target.value)
+                      }
+                      aria-label="Número do piloto"
+                    />
+                  </label>
+                </div>
+                <div className="drv">
+                  <TextInput
+                    className="dcode-in"
+                    value={dr.code}
+                    maxLength={3}
+                    ariaLabel="Código do piloto"
+                    onCommit={commitDriverCode(ti, di)}
+                  />
+                  <input
+                    type="range"
+                    min={40}
+                    max={100}
+                    value={dr.r}
+                    onChange={(e) => onDriverInput(ti, di, +e.target.value)}
+                    style={{ "--thumb": tm.color } as CSSProperties}
+                    aria-label={`Força do piloto ${dr.name}`}
+                  />
+                  <span className="tval">{dr.r}</span>
+                </div>
               </div>
             ))}
-          </div>
+          </fieldset>
         ))}
-      </div>
+      </form>
+      {logoTi !== null ? (
+        <TeamLogoDialog
+          teamName={TEAMS[logoTi].name}
+          color={TEAMS[logoTi].color}
+          logo={TEAMS[logoTi].logo ?? null}
+          defaultSrc={DEFAULT_LOGOS[logoTi]}
+          onApply={(logo) => applyLogo(logoTi, logo)}
+          onClose={() => setLogoTi(null)}
+        />
+      ) : null}
       <p className="hint">
-        Clique no nome da equipe ou no código do piloto para editar — fica salvo no navegador. O botão
-        “Padrão 2026” restaura os nomes originais.
+        Clique no ícone da equipe para subir, enquadrar e aplicar uma imagem.
+        Edite nome, código, número e forças. Tudo fica salvo no navegador.
       </p>
     </section>
   );

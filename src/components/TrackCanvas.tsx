@@ -1,32 +1,137 @@
-import { useEffect, useRef } from "react";
-import { S } from "../simulation/engine";
+import { useEffect, useRef, useState } from "react";
 import { SES_META } from "../data/teams";
-import { bindCanvas, resizeCanvas } from "../ui/canvas-renderer";
 import { useSimTick } from "../hooks/useSimTick";
-import { clockLabel, clockText, fastestLapText } from "../simulation/derived";
+import { fastestLapText } from "../simulation/derived";
+import { S, mins } from "../simulation/engine";
+import {
+  bindCanvas,
+  draw,
+  panBy,
+  resizeCanvas,
+  resetView,
+  setZoom,
+  subscribeView,
+  uiFlags,
+  zoomBy,
+} from "../ui/canvas-renderer";
 import { WeatherBadge } from "./WeatherBadge";
 
 /** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
- * imperativo (canvas-renderer); os selos são React e atualizam a cada tick. */
+ * imperativo (canvas-renderer); os selos são React e atualizam a cada tick.
+ * A pista aceita roda do mouse para zoom e arrastar para mover. */
 export function TrackCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [zoomPct, setZoomPct] = useState(100);
+  const [moved, setMoved] = useState(false);
   useSimTick();
 
   useEffect(() => {
-    bindCanvas(ref.current);
+    const el = ref.current;
+    bindCanvas(el);
     resizeCanvas();
     const onResize = () => resizeCanvas();
     window.addEventListener("resize", onResize);
+
+    subscribeView((v) => {
+      setZoomPct(Math.round(v.zoom * 100));
+      setMoved(v.panned);
+    });
+    setZoomPct(Math.round(uiFlags.zoom * 100));
+
     return () => {
       window.removeEventListener("resize", onResize);
+      subscribeView(null);
       bindCanvas(null);
+    };
+  }, []);
+
+  // Volta ao enquadramento ao trocar de pista.
+  useEffect(() => {
+    resetView();
+  }, [S.track.name]);
+
+  // Zoom pela roda do mouse, arrastar para mover, pinch no toque.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const local = (e: { clientX: number; clientY: number }) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = local(e);
+      zoomBy(Math.exp(-e.deltaY * 0.0016), p);
+    };
+
+    const pointers = new Map<number, { x: number; y: number }>();
+    let prevDist = 0;
+    let prevMid = { x: 0, y: 0 };
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      el.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, local(e));
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        prevDist = Math.hypot(a.x - b.x, a.y - b.y);
+        prevMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      }
+      el.classList.add("dragging");
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      const p = local(e);
+      const prev = pointers.get(e.pointerId)!;
+      pointers.set(e.pointerId, p);
+
+      if (pointers.size === 1) {
+        panBy(p.x - prev.x, p.y - prev.y);
+        return;
+      }
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (prevDist > 0) zoomBy(dist / prevDist, mid);
+        panBy(mid.x - prevMid.x, mid.y - prevMid.y);
+        prevDist = dist;
+        prevMid = mid;
+      }
+    };
+
+    const onUp = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) prevDist = 0;
+      if (pointers.size === 0) el.classList.remove("dragging");
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
     };
   }, []);
 
   const meta = SES_META[S.session];
   return (
     <div className="cwrap">
-      <canvas id="cv" ref={ref}></canvas>
+      <canvas
+        id="cv"
+        ref={ref}
+        onDoubleClick={() => resetView()}
+        title="Roda do mouse: zoom · Arraste: mover · Duplo clique: ajustar"
+      ></canvas>
       <div className="ov ovtl">
         <span className="badge">
           <span className="f" id="flag">
@@ -41,9 +146,72 @@ export function TrackCanvas() {
       </div>
       <div className="ov ovtr">
         <div className="clock">
-          <b id="clock">{clockText()}</b>
-          <span id="clockLbl">{clockLabel()}</span>
+          <b id="clock">{mins(Math.max(0, S.clock))}</b>
+          <span id="clockLbl">decorrido</span>
         </div>
+      </div>
+      <div className="track-options">
+        <div className="opt-group">
+          <button
+            type="button"
+            className={uiFlags.showNames ? "active" : ""}
+            onClick={() => {
+              uiFlags.showNames = !uiFlags.showNames;
+              draw();
+            }}
+          >
+            Nomes
+          </button>
+          <button
+            type="button"
+            className={uiFlags.showSectors ? "active" : ""}
+            onClick={() => {
+              uiFlags.showSectors = !uiFlags.showSectors;
+              draw();
+            }}
+          >
+            Setores
+          </button>
+        </div>
+        <div className="opt-group opt-zoom">
+          <button
+            type="button"
+            aria-label="Diminuir zoom"
+            title="Diminuir zoom"
+            onClick={() => zoomBy(1 / 1.25)}
+          >
+            −
+          </button>
+          <input
+            aria-label="Zoom da pista"
+            type="range"
+            min="50"
+            max="350"
+            value={zoomPct}
+            onChange={(e) => setZoom(+e.target.value / 100)}
+          />
+          <button
+            type="button"
+            aria-label="Aumentar zoom"
+            title="Aumentar zoom"
+            onClick={() => zoomBy(1.25)}
+          >
+            ＋
+          </button>
+          <span className="zoom-pct">{zoomPct}%</span>
+          <button
+            type="button"
+            className={`reset-view${moved || zoomPct !== 100 ? " on" : ""}`}
+            aria-label="Ajustar pista à tela"
+            title="Ajustar pista à tela (duplo clique)"
+            onClick={() => resetView()}
+          >
+            ⟲
+          </button>
+        </div>
+      </div>
+      <div className="view-hint">
+        <span>🖱 arraste para mover · roda para zoom</span>
       </div>
       <div className="ov ovbl">
         <span className="mini" id="miniL">

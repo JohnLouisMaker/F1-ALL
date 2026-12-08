@@ -2,7 +2,13 @@
 
 export type Tyre = "S" | "M" | "H";
 
-export type SessionName = "TL1" | "TL2" | "TL3" | "Qualy" | "Sprint" | "Corrida";
+export type SessionName =
+  | "TL1"
+  | "TL2"
+  | "TL3"
+  | "Qualy"
+  | "Sprint"
+  | "Corrida";
 
 export type SessionType = "practice" | "qualy" | "race";
 
@@ -23,8 +29,20 @@ export interface Track {
 
 export interface Driver {
   code: string;
+  name: string;
   num: number;
   r: number;
+}
+
+export interface TeamLogo {
+  /** Imagem (data URL ou URL do asset). */
+  src: string;
+  /** Deslocamento horizontal normalizado (-0.5 a 0.5). */
+  x: number;
+  /** Deslocamento vertical normalizado (-0.5 a 0.5). */
+  y: number;
+  /** Zoom aplicado sobre o recorte (1 a 3). */
+  z: number;
 }
 
 export interface Team {
@@ -32,6 +50,8 @@ export interface Team {
   color: string;
   car: number;
   d: Driver[];
+  /** Logo/imagem da equipe, opcional (substitui a bolinha de cor). */
+  logo?: TeamLogo | null;
 }
 
 export interface SessionMeta {
@@ -46,6 +66,7 @@ export interface Car {
   ti: number;
   di: number;
   code: string;
+  name: string;
   num: number;
   col: string;
   team: string;

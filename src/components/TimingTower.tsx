@@ -1,6 +1,6 @@
-import { S, fmtGap, fmtTime, order } from "../simulation/engine";
 import { useSimTick } from "../hooks/useSimTick";
 import { countText } from "../simulation/derived";
+import { S, fmtGap, fmtTime, order } from "../simulation/engine";
 
 /** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta. */
 export function TimingTower() {
@@ -41,7 +41,11 @@ export function TimingTower() {
               cls = "out";
             } else if (c.fin) {
               if (pos === 1) gapTxt = "Vencedor";
-              else gapTxt = fmtGap(c.finishTime - (leader.fin ? (leader.finishTime ?? 0) : 0));
+              else
+                gapTxt = fmtGap(
+                  (c.finishTime ?? 0) -
+                    (leader.fin ? (leader.finishTime ?? 0) : 0),
+                );
             } else if (leader && !leader.retired) {
               if (pos === 1) gapTxt = "Líder";
               else {
@@ -54,12 +58,16 @@ export function TimingTower() {
             if (c.best == null) {
               gapTxt = "—";
               cls = "out";
-            } else if (pos === 1) gapTxt = S.session === "Qualy" ? "Pole" : "Líder";
+            } else if (pos === 1)
+              gapTxt = S.session === "Qualy" ? "Pole" : "Líder";
             else gapTxt = "+" + (c.best - (leader.best ?? c.best)).toFixed(3);
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
           return (
-            <div className={`trow${i === 0 ? " lead" : ""}`} key={`${c.ti}-${c.di}`}>
+            <div
+              className={`trow${i === 0 ? " lead" : ""}`}
+              key={`${c.ti}-${c.di}`}
+            >
               <span className="tpos">{pos}</span>
               <span className="tbar2" style={{ background: c.col }}></span>
               <span className="tdrv">
@@ -74,7 +82,9 @@ export function TimingTower() {
                 <span></span>
               )}
               <span className={`tgap ${cls}`}>{gapTxt}</span>
-              <span className={`tbest ${bestCls}`}>{c.best != null ? fmtTime(c.best) : "—"}</span>
+              <span className={`tbest ${bestCls}`}>
+                {c.best != null ? fmtTime(c.best) : "—"}
+              </span>
               <span className="tsmall"></span>
             </div>
           );

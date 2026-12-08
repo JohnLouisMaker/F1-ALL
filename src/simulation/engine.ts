@@ -1,15 +1,15 @@
 // Núcleo da simulação: estado da sessão (S), ritmo, voltas, eventos de corrida.
 // Também hospeda os utilitários compartilhados (tempos, aleatório).
-import { TRACKS } from "../data/tracks";
+import { drsFactor, overtakeLunge } from "../ai/overtaking-agent";
+import { pitLossSeconds, shouldPit } from "../ai/pit-agent";
+import { directorOnRetirement, directorRandomCheck } from "../ai/race-director";
+import { nextCompound } from "../ai/strategy-agent";
 import { TEAMS } from "../data/teams";
+import { TRACKS } from "../data/tracks";
 import type { Car, SessionState } from "../types";
+import { events, maybeRetire, tickNeutralisation } from "./events";
 import { tyreOffset, tyreWear } from "./tyres";
 import { updateWeather, weatherPace, weatherWearFactor } from "./weather";
-import { events, maybeRetire, tickNeutralisation } from "./events";
-import { nextCompound } from "../ai/strategy-agent";
-import { shouldPit, pitLossSeconds } from "../ai/pit-agent";
-import { drsFactor, overtakeLunge } from "../ai/overtaking-agent";
-import { directorOnRetirement, directorRandomCheck } from "../ai/race-director";
 
 export const S: SessionState = {
   track: TRACKS[0],
@@ -46,7 +46,8 @@ export const fmtGap = (s: number | null | undefined): string =>
         ? Math.floor(s / 60) + ":" + (s % 60).toFixed(3).padStart(6, "0")
         : s.toFixed(3));
 
-export const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
+export const rnd = (a: number, b: number): number =>
+  a + Math.random() * (b - a);
 
 export const gauss = (sd = 1): number => {
   let u = 0;
@@ -56,12 +57,16 @@ export const gauss = (sd = 1): number => {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sd;
 };
 
-export const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+export const clamp = (v: number, a: number, b: number): number =>
+  Math.max(a, Math.min(b, v));
 
 export const mins = (s: number): string =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
-export const lapsFor = (tr: { name: string; length: number }, type: string): number =>
+export const lapsFor = (
+  tr: { name: string; length: number },
+  type: string,
+): number =>
   type === "race"
     ? tr.name === "Mônaco"
       ? 78
@@ -80,23 +85,37 @@ export function recalcForm(c: Car): void {
 
 export type PaceMode = "quali" | "qualy" | "race" | "practice";
 
-export function basePace(c: Pick<Car, "perf" | "form">, mode: PaceMode): number {
+export function basePace(
+  c: Pick<Car, "perf" | "form">,
+  mode: PaceMode,
+): number {
   // mode: 'quali' | 'race' | 'practice'
   const pole = S.track.pole;
   const delta = (95 - c.perf) * 0.062; // segundos por ponto de performance
-  if (mode === "quali") return pole + 0.12 + delta * 0.9 + c.form + weatherPace();
-  if (mode === "practice") return pole + 0.85 + delta * 1.05 + c.form * 1.4 + weatherPace();
+  if (mode === "quali")
+    return pole + 0.12 + delta * 0.9 + c.form + weatherPace();
+  if (mode === "practice")
+    return pole + 0.85 + delta * 1.05 + c.form * 1.4 + weatherPace();
   return pole + 0.85 + delta * 1.45 + c.form * 0.9 + weatherPace(); // corrida base
 }
 
 export function paceForLap(c: Car): number {
   const race = S.type === "race";
   if (!race) {
-    return basePace(c, S.type) + (S.type === "quali" ? gauss(0.11) : gauss(0.16));
+    return (
+      basePace(c, S.type) + (S.session === "Qualy" ? gauss(0.11) : gauss(0.16))
+    );
   }
   const lapFrac = clamp(c.p / Math.max(1, S.laps), 0, 1);
-  const fuel = S.session === "Sprint" ? 0.55 * (1 - lapFrac) : 1.65 * (1 - lapFrac);
-  let t = basePace(c, "race") + fuel + tyreOffset(c.tyre) + c.wear * 1.45 + gauss(0.075) + c.pitLoss;
+  const fuel =
+    S.session === "Sprint" ? 0.55 * (1 - lapFrac) : 1.65 * (1 - lapFrac);
+  let t =
+    basePace(c, "race") +
+    fuel +
+    tyreOffset(c.tyre) +
+    c.wear * 1.45 +
+    gauss(0.075) +
+    c.pitLoss;
   // ar sujo (tráfego)
   if (c.traffic > 0) t += 0.18 * c.traffic;
   if (c.drs > 0) t -= 0.3 * c.drs; // DRS: perseguidor a menos de 1s ganha ritmo
@@ -117,7 +136,9 @@ export function step(dt: number): void {
   }
 
   // ordem para tráfego
-  const running = S.cars.filter((c) => !c.retired && !c.fin).sort((a, b) => b.p - a.p);
+  const running = S.cars
+    .filter((c) => !c.retired && !c.fin)
+    .sort((a, b) => b.p - a.p);
   const leadFloor0 = running.length ? Math.floor(running[0].p) : -1;
   for (let i = 0; i < running.length; i++) {
     const c = running[i];
@@ -168,7 +189,12 @@ export function step(dt: number): void {
       finishCar(c);
     }
   }
-  if (isRace && leadFloor0 >= 0 && running.length && Math.floor(running[0].p) > leadFloor0)
+  if (
+    isRace &&
+    leadFloor0 >= 0 &&
+    running.length &&
+    Math.floor(running[0].p) > leadFloor0
+  )
     tickNeutralisation();
   if (isRace && S.cars.every((c) => c.fin || c.retired)) endSession();
 }
@@ -194,7 +220,14 @@ export function onLap(c: Car, lap: number): void {
   }
   // desgaste / pit stop (decidido pelo agente de pit)
   c.wear += tyreWear(c.tyre) * weatherWearFactor();
-  if (shouldPit(c, { lap, laps: S.laps, underSC: events.sc, underVSC: events.vsc })) {
+  if (
+    shouldPit(c, {
+      lap,
+      laps: S.laps,
+      underSC: events.sc,
+      underVSC: events.vsc,
+    })
+  ) {
     c.pitLoss = pitLossSeconds(events.sc);
     c.tyre = nextCompound(c);
     c.wear = 0;
