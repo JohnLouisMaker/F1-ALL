@@ -1,0 +1,14 @@
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+
+# Python e ambientes locais
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Arquivos do sistema
+.DS_Store
+Thumbs.db
