@@ -8,8 +8,8 @@ import type {
 import { useEffect, useRef, useState } from "react";
 import type { TeamLogo } from "../types";
 
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 3;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 5;
 
 const clamp = (v: number, a: number, b: number): number =>
   Math.min(b, Math.max(a, v));
@@ -17,7 +17,7 @@ const clamp = (v: number, a: number, b: number): number =>
 /** Mantém o recorte dentro da imagem (sem bordas vazias). */
 function normalizeCrop(d: TeamLogo): TeamLogo {
   const z = clamp(Number(d.z) || 1, MIN_ZOOM, MAX_ZOOM);
-  const max = (z - 1) / (2 * z);
+  const max = z > 1 ? (z - 1) / (2 * z) : 0;
   return {
     ...d,
     z,
@@ -80,7 +80,9 @@ function fileToDataUrl(file: File): Promise<string> {
 }
 
 /** Redimensiona e converte qualquer imagem para PNG (máx. 320 px). */
-async function toStoredDataUrl(src: string): Promise<string> {
+async function toStoredDataUrl(
+  src: string,
+): Promise<{ src: string; w: number; h: number }> {
   const img = await loadImage(src);
   const max = 320;
   const scale = Math.min(
@@ -93,9 +95,10 @@ async function toStoredDataUrl(src: string): Promise<string> {
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext("2d");
-  if (!ctx) return src;
+  if (!ctx)
+    return { src, w: img.naturalWidth || 1, h: img.naturalHeight || 1 };
   ctx.drawImage(img, 0, 0, w, h);
-  return cv.toDataURL("image/png");
+  return { src: cv.toDataURL("image/png"), w, h };
 }
 
 /* ---------- diálogo de recorte ---------- */
@@ -135,8 +138,17 @@ export function TeamLogoDialog({
     setBusy(true);
     setError("");
     try {
-      const dataUrl = await toStoredDataUrl(src);
-      setDraft(normalizeCrop({ src: dataUrl, x: 0, y: 0, z: 1 }));
+      const { src: dataUrl, w, h } = await toStoredDataUrl(src);
+      // Zoom inicial enquadra a imagem inteira (fit), em vez de começar cortada.
+      const fit = Math.min(w, h) / Math.max(w, h);
+      setDraft(
+        normalizeCrop({
+          src: dataUrl,
+          x: 0,
+          y: 0,
+          z: clamp(fit, MIN_ZOOM, 1),
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar imagem.");
     } finally {

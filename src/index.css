@@ -656,6 +656,17 @@ input[type="checkbox"] {
 .trow .team-avatar.tlogo {
   justify-self: center;
 }
+/* Logo no HUD/classificação: sem círculo — a logo aparece solta. */
+.trow .team-avatar.tlogo,
+.res-row .team-avatar.res-logo {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.trow .team-avatar.tlogo img,
+.res-row .team-avatar.res-logo img {
+  object-fit: contain;
+}
 .tdrv {
   display: flex;
   flex-direction: column;
