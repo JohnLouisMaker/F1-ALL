@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import { useEffect, useState } from "react";
 import mclarenLogo from "../../assets/logos/logo/mclaren.png";
 import ferrariLogo from "../../assets/logos/logo/ferrari.png";
@@ -139,6 +138,53 @@ function TextInput({
       maxLength={maxLength}
       aria-label={ariaLabel}
       spellCheck={false}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
+interface NumberInputProps {
+  value: number;
+  min: number;
+  max: number;
+  className: string;
+  ariaLabel: string;
+  onCommit: (v: number) => void;
+}
+
+/** Campo numérico com commit ao sair/Enter: aceita digitar, valida e trava no intervalo. */
+function NumberInput({
+  value,
+  min,
+  max,
+  className,
+  ariaLabel,
+  onCommit,
+}: NumberInputProps) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const commit = () => {
+    const n = Number.parseInt(v, 10);
+    if (!Number.isFinite(n)) {
+      setV(String(value));
+      return;
+    }
+    const c = clamp(n, min, max);
+    onCommit(c);
+    setV(String(c));
+  };
+  return (
+    <input
+      type="number"
+      className={className}
+      value={v}
+      min={min}
+      max={max}
+      aria-label={ariaLabel}
       onChange={(e) => setV(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -324,18 +370,16 @@ export function TeamsPanel() {
                 ariaLabel="Nome da equipe"
                 onCommit={commitTeamName(ti)}
               />
-              <span className="tval">{tm.car}</span>
             </div>
             <label className="carline">
               <span className="carlbl">força</span>
-              <input
-                type="range"
+              <NumberInput
+                className="car-num-in"
+                value={tm.car}
                 min={40}
                 max={100}
-                value={tm.car}
-                onChange={(e) => onCarInput(ti, +e.target.value)}
-                style={{ "--thumb": tm.color } as CSSProperties}
-                aria-label={`Força da equipe ${tm.name}`}
+                ariaLabel={`Força da equipe ${tm.name}`}
+                onCommit={(v) => onCarInput(ti, v)}
               />
             </label>
             {tm.d.map((dr, di) => (
@@ -370,16 +414,14 @@ export function TeamsPanel() {
                     ariaLabel="Código do piloto"
                     onCommit={commitDriverCode(ti, di)}
                   />
-                  <input
-                    type="range"
+                  <NumberInput
+                    className="drv-num-in"
+                    value={dr.r}
                     min={40}
                     max={100}
-                    value={dr.r}
-                    onChange={(e) => onDriverInput(ti, di, +e.target.value)}
-                    style={{ "--thumb": tm.color } as CSSProperties}
-                    aria-label={`Força do piloto ${dr.name}`}
+                    ariaLabel={`Força do piloto ${dr.name}`}
+                    onCommit={(v) => onDriverInput(ti, di, v)}
                   />
-                  <span className="tval">{dr.r}</span>
                 </div>
               </div>
             ))}

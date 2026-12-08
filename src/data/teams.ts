@@ -108,7 +108,7 @@ export const PTS: { race: number[]; sprint: number[] } = {
   sprint: [8, 7, 6, 5, 4, 3, 2, 1],
 };
 
-// Cópia mutável: os sliders e os nomes editáveis alteram TEAMS em tempo real.
+// Cópia mutável: os campos numéricos e os nomes editáveis alteram TEAMS em tempo real.
 export const TEAMS: Team[] = JSON.parse(JSON.stringify(BASE_TEAMS)) as Team[];
 
 export { SES, SES_META } from "./sessions";

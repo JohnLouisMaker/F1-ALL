@@ -832,14 +832,6 @@ input[type="checkbox"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tval {
-  font: 700 11px/1 var(--mono);
-  color: var(--mu);
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-  min-width: 20px;
-  text-align: right;
-}
 .drv {
   display: flex;
   align-items: center;
@@ -895,14 +887,26 @@ input[type="checkbox"] {
   color: var(--tx);
   background: var(--card);
 }
-.team input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 16px;
-  background: transparent;
-  cursor: pointer;
-  margin: 0;
+.car-num-in,
+.drv-num-in {
+  width: 56px;
+  height: 27px;
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--tx);
+  text-align: center;
+  font: 700 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.car-num-in:hover,
+.drv-num-in:hover {
+  border-color: var(--ln2);
+}
+.car-num-in:focus,
+.drv-num-in:focus {
+  outline: none;
+  border-color: var(--ac2);
 }
 input[type="range"]::-webkit-slider-runnable-track {
   height: 4px;

@@ -54,9 +54,10 @@ npm run preview
 - **Agentes de IA**: estratégia (stints e compostos), pit (janela ideal),
   diretor de prova (bandeiras e neutralizações) e treino livre (saídas dos
   boxes, stints e ajustes).
-- **Força das equipes e pilotos**: slider de carro + slider por piloto
-  (22 pilotos, 11 equipes) e presets _Padrão 2026_, _Equilíbrio_,
-  _Aleatório_ e _Inverter grid_. Preferências salvas no `localStorage`.
+- **Força das equipes e pilotos**: número digitável do overall do carro e
+  de cada piloto (40–100; 22 pilotos, 11 equipes) e presets _Padrão 2026_,
+  _Equilíbrio_, _Aleatório_ e _Inverter grid_. Preferências salvas no
+  `localStorage`.
 - **Nomes editáveis**: clique no nome de uma equipe ou no código de um
   piloto (3 letras) para renomear. Os nomes ficam salvos no navegador e
   valem para a torre de tempos, o desenho da pista e a classificação
