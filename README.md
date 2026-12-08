@@ -53,6 +53,10 @@ recebe o código-fonte, não coloque senhas, tokens ou outras credenciais em
 - **Força das equipes e pilotos**: slider de carro + slider por piloto
   (22 pilotos, 11 equipes) e presets _Padrão 2026_, _Equilíbrio_,
   _Aleatório_ e _Inverter grid_. Preferências salvas no `localStorage`.
+- **Nomes editáveis**: clique no nome de uma equipe ou no código de um
+  piloto (3 letras) para renomear. Os nomes ficam salvos no navegador e
+  valem para a torre de tempos, o desenho da pista e a classificação
+  final. O preset _Padrão 2026_ restaura os nomes originais.
 - **Classificação final com pontos** (25-18-15-12-10-8-6-4-2-1 na corrida,
   8-7-6-5-4-3-2-1 na sprint).
 - Velocidade de 1x a 200x, "Simular tudo", pausar/reiniciar, tema claro/escuro,
