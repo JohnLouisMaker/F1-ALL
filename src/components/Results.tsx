@@ -2,6 +2,7 @@ import { S, order } from "../simulation/engine";
 import { PTS } from "../data/teams";
 import { useSimTick } from "../hooks/useSimTick";
 import { resultsTitle } from "../simulation/derived";
+import { TeamAvatar } from "./TeamLogoEditor";
 
 /** Classificação final com pontos (só aparece quando a sessão termina). */
 export function Results() {
@@ -22,10 +23,19 @@ export function Results() {
           return (
             <div className={`res-row${i === 0 ? " win" : ""}`} key={`${c.ti}-${c.di}`}>
               <span className="p">{i + 1}</span>
-              <span
-                className="dot"
-                style={{ width: 9, height: 9, borderRadius: "50%", background: c.col, flex: "none" }}
-              ></span>
+              {c.logo ? (
+                <TeamAvatar
+                  logo={c.logo}
+                  color={c.col}
+                  size={18}
+                  className="res-logo"
+                />
+              ) : (
+                <span
+                  className="dot"
+                  style={{ width: 9, height: 9, borderRadius: "50%", background: c.col, flex: "none" }}
+                ></span>
+              )}
               <span className="c">{c.code}</span>
               <span className="n">{c.team}</span>
               <span className="pts">{c.retired ? "DNF" : p ? `+${p} pts` : ""}</span>

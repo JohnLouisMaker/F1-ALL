@@ -47,6 +47,11 @@ npm run preview
   piloto (3 letras) para renomear. Os nomes ficam salvos no navegador e
   valem para a torre de tempos, o desenho da pista e a classificação
   final. O preset _Padrão 2026_ restaura os nomes originais.
+- **Logos das equipes**: clique no ícone da equipe no formulário para subir
+  uma foto (ou usar o logo padrão) e enquadrar com arrastar e zoom. O logo
+  aparece no lugar da bolinha de cor na torre de tempos e na classificação
+  final — por exemplo, o cavalo da Ferrari ao lado do nome do piloto. Os
+  logos ficam salvos no navegador; os presets não mexem neles.
 - **Classificação final com pontos** (25-18-15-12-10-8-6-4-2-1 na corrida,
   8-7-6-5-4-3-2-1 na sprint).
 - Velocidade de 1x a 200x, "Simular tudo", pausar/reiniciar, tema claro/escuro,
@@ -77,7 +82,8 @@ f1-race-control/
     ├── index.css         # tema claro/escuro e layout
     ├── types.ts          # tipos compartilhados
     ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
-    │                     # Controls, TrackFacts, WeatherBadge
+    │                     # Controls, TrackFacts, WeatherBadge, TeamLogoEditor,
+    │                     # RaceDirectorPanel
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts
@@ -90,7 +96,7 @@ f1-race-control/
 
 ## Preferências salvas
 
-As preferências (pista, sessão, velocidade, tema, força e **nomes** de equipes
+As preferências (pista, sessão, velocidade, tema, força, **nomes** e **logos** de equipes
 e pilotos) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
 versão anterior em JavaScript puro, então os ajustes de quem já usava o painel
 continuam valendo.

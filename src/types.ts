@@ -70,6 +70,8 @@ export interface Car {
   num: number;
   col: string;
   team: string;
+  /** Logo da equipe (quando houver, substitui a bolinha de cor no HUD). */
+  logo?: TeamLogo | null;
   /** Progresso na pista, em voltas (fração). */
   p: number;
   floor: number;

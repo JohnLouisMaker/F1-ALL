@@ -155,9 +155,13 @@ export function TeamsPanel() {
 
   const applyLogo = (ti: number, logo: TeamLogo | null) => {
     TEAMS[ti].logo = logo;
+    // O HUD lê o logo do carro: atualiza os carros da sessão em andamento.
+    S.cars.forEach((c) => {
+      if (c.ti === ti) c.logo = logo;
+    });
     saveTeams();
     setLogoTi(null);
-    bump();
+    refreshCars();
   };
 
   const refreshCars = () => {

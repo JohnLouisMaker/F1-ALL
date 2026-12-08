@@ -1,6 +1,7 @@
 import { useSimTick } from "../hooks/useSimTick";
 import { countText } from "../simulation/derived";
 import { S, fmtGap, fmtTime, order } from "../simulation/engine";
+import { TeamAvatar } from "./TeamLogoEditor";
 
 /** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta. */
 export function TimingTower() {
@@ -69,7 +70,16 @@ export function TimingTower() {
               key={`${c.ti}-${c.di}`}
             >
               <span className="tpos">{pos}</span>
-              <span className="tbar2" style={{ background: c.col }}></span>
+              {c.logo ? (
+                <TeamAvatar
+                  logo={c.logo}
+                  color={c.col}
+                  size={18}
+                  className="tlogo"
+                />
+              ) : (
+                <span className="tbar2" style={{ background: c.col }}></span>
+              )}
               <span className="tdrv">
                 <b>{c.code}</b>
                 <i>{c.team}</i>

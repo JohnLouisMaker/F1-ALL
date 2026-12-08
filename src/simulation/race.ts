@@ -48,6 +48,7 @@ export function reset(): void {
         num: dr.num,
         col: tm.color,
         team: tm.name,
+        logo: tm.logo ?? null,
         p: 0,
         floor: 0,
         lapStart: 0,
