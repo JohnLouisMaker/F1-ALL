@@ -1,6 +1,7 @@
 // Tipos compartilhados do F1 Race Control.
 
 export type Tyre = "S" | "M" | "H";
+export type DriverPace = "MEDIO" | "FORTE" | "RUIM" | "ATACAR" | "GERENCIANDO";
 
 export type SessionName =
   | "TL1"
@@ -180,6 +181,8 @@ export interface Car {
   startDelay?: number;
   /** Programa de treino livre (só em TL1/TL2/TL3). */
   pr?: PracticeState;
+  /** Ritmo definido manualmente no controle de piloto. */
+  pace?: DriverPace;
   /** Tempo da volta atual (alvo). */
   lt: number;
 }
