@@ -342,6 +342,27 @@ export function carRadius(): number {
   return base * clamp(Math.sqrt(uiFlags.zoom), 0.85, 1.5);
 }
 
+/** Posição na tela de um carro (px do canvas). Carro parado no grid da
+ *  corrida (p < 0) é desenhado deslocado para o lado da sua vaga, pela
+ *  normal da pista — a mesma conta vale para o desenho e para o acerto
+ *  do clique (hitCar), para os dois nunca divergirem. Ao andar (p >= 0)
+ *  o deslocamento some e o carro volta à linha central. */
+export function carScreenPos(c: Car): { x: number; y: number } {
+  let f = c.p;
+  if (f < 0) f = f - Math.floor(f);
+  const p = ptAt(f);
+  let x = px(p);
+  let y = py(p);
+  if (S.type === "race" && c.p < 0 && !c.fin && !c.retired && c.gridLat) {
+    const t = tangentAt(f);
+    const n: [number, number] = [-t[1], t[0]];
+    const lw = clamp(S.W / 78, 9, 18);
+    x += n[0] * c.gridLat * lw;
+    y += n[1] * c.gridLat * lw;
+  }
+  return { x, y };
+}
+
 /** Carro desenhado mais próximo de (x, y) em px de tela (dentro do raio
  *  da bolinha + folga), ou null. Mesmos filtros do desenho: sem
  *  abandonados, finalizados nem carros nos boxes no treino. */
@@ -354,11 +375,7 @@ export function hitCar(x: number, y: number): Car | null {
   let bestD = Infinity;
   for (const c of S.cars) {
     if (!isCarOnTrack(c)) continue;
-    let f = c.p;
-    if (f < 0) f = f - Math.floor(f);
-    const p = ptAt(f);
-    const sx = px(p);
-    const sy = py(p);
+    const { x: sx, y: sy } = carScreenPos(c);
     if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
     const d = Math.hypot(sx - x, sy - y);
     if (d < tol && d < bestD) {
@@ -522,9 +539,11 @@ export function draw(): void {
       x = px(sfP) + sfN[0] * (finPos.get(c) ?? 0) * 3.4;
       y = py(sfP) + sfN[1] * (finPos.get(c) ?? 0) * 3.4;
     } else {
-      const p = ptAt(f);
-      x = px(p);
-      y = py(p);
+      // Parado no grid, a bolinha sai da linha central para o lado da
+      // vaga (carScreenPos); andando, volta à linha central.
+      const pos = carScreenPos(c);
+      x = pos.x;
+      y = pos.y;
     }
     if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
     const isLeader =

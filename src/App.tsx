@@ -12,7 +12,7 @@ import { TRACKS } from "./data/tracks";
 import { useSimTick } from "./hooks/useSimTick";
 import { store } from "./services/storage";
 import { clockText, countText } from "./simulation/derived";
-import { S, step } from "./simulation/engine";
+import { order, S, step } from "./simulation/engine";
 import { events } from "./simulation/events";
 import {
   PRACTICE_CONFIG_KEY,
@@ -34,6 +34,7 @@ interface Actions {
   togglePlay?: () => void;
   resetSession?: () => void;
   toggleMapEdit?: () => void;
+  cancelLights?: () => void;
   nextTrack?: () => void;
   prevTrack?: () => void;
   selectSession?: (s: SessionName) => void;
@@ -90,18 +91,80 @@ export default function App() {
       }
       return;
     }
+    // Entrar na edição do mapa cancela as luzes: a largada não pode
+    // acontecer com a sessão pausada para edição.
+    cancelLights();
     mapEditWasRunningRef.current = S.running;
     S.running = false;
     setMapEdit(true);
     emitSim();
   };
 
+  // Semáforo de largada (só Corrida/Sprint): 0 = apagado, 1–5 = luzes
+  // acesas. Vive no App para o play (botão/Espaço) e o Esc cancelarem.
+  const [lights, setLights] = useState(0);
+  const lightsTimerRef = useRef<number | null>(null);
+  const lightsActiveRef = useRef(false);
+
+  /** Cancela as luzes e volta ao grid parado (sem largar). */
+  const cancelLights = () => {
+    if (lightsTimerRef.current != null) {
+      window.clearTimeout(lightsTimerRef.current);
+      lightsTimerRef.current = null;
+    }
+    lightsActiveRef.current = false;
+    setLights(0);
+  };
+
+  /** Largada fresca de corrida: grid parado, clock zerado, sem ter
+   *  encerrado — é a única situação com semáforo. No meio da corrida
+   *  (clock > 0) o play só pausa/retoma, sem luzes. */
+  const isFreshRaceStart = () =>
+    S.type === "race" && !S.ended && !S.running && S.clock === 0;
+
+  /** Acende as 5 luzes (uma a cada ~350 ms), espera um instante
+   *  aleatório e apaga tudo largando a corrida. */
+  const startLights = () => {
+    lightsActiveRef.current = true;
+    setLights(1);
+    emitSim();
+    let n = 1;
+    const stepLights = () => {
+      n += 1;
+      if (n <= 5) {
+        setLights(n);
+        lightsTimerRef.current = window.setTimeout(stepLights, 350);
+      } else {
+        lightsTimerRef.current = window.setTimeout(
+          () => {
+            lightsActiveRef.current = false;
+            lightsTimerRef.current = null;
+            setLights(0);
+            S.running = true;
+            lastTsRef.current = 0;
+            emitSim();
+          },
+          200 + Math.random() * 500,
+        );
+      }
+    };
+    lightsTimerRef.current = window.setTimeout(stepLights, 350);
+  };
+
   const practiceCfgFor = (s: SessionName): PracticeConfig | undefined =>
     s === "TL1" || s === "TL2" || s === "TL3" ? practiceConfigs[s] : undefined;
 
+  // Snapshot da ordem no início da sessão (chaves "ti-di"): referência
+  // das setas de ganho/perda da torre. Fixado aqui, em cada reset —
+  // nunca por edição manual — então a seta reflete a edição e o
+  // snapshot sobrevive a idas à página de equipes.
+  const [startOrder, setStartOrder] = useState<string[]>([]);
+
   const resetSession = (cfgOverride?: PracticeConfig) => {
     exitMapEdit();
+    cancelLights();
     reset(cfgOverride ?? practiceCfgFor(S.session));
+    setStartOrder(order().map(carKey));
     S.speed = store.get("speed", 20);
     emitSim();
     draw();
@@ -166,6 +229,17 @@ export default function App() {
       resetSession();
       return;
     }
+    // Durante as luzes, o play cancela e volta ao grid parado.
+    if (lightsActiveRef.current) {
+      cancelLights();
+      emitSim();
+      return;
+    }
+    // Largada fresca de corrida: semáforo em vez de sair andando.
+    if (!S.running && isFreshRaceStart()) {
+      startLights();
+      return;
+    }
     S.running = !S.running;
     lastTsRef.current = 0;
     emitSim();
@@ -174,6 +248,8 @@ export default function App() {
   const simulateAll = () => {
     // Com o modo de edição do mapa ativo a sim fica pausada.
     if (mapEdit) return;
+    // "Simular tudo" pula as luzes: vai direto, como antes.
+    cancelLights();
     if (S.ended) resetSession();
     let guard = 0;
     while (!S.ended && guard++ < 400000) step(0.25);
@@ -204,6 +280,7 @@ export default function App() {
     prevTrack,
     selectSession,
     toggleMapEdit,
+    cancelLights,
   };
 
   // Init + loop de simulação (igual ao controller da versão anterior).
@@ -250,7 +327,11 @@ export default function App() {
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (lightsTimerRef.current != null)
+        window.clearTimeout(lightsTimerRef.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -268,6 +349,7 @@ export default function App() {
       else if (e.key === "Escape") {
         if (configOpenRef.current) setConfigOpen(false);
         else if (mapEditRef.current) api.toggleMapEdit?.();
+        else if (lightsActiveRef.current) api.cancelLights?.();
         else setClean(false);
       } else if (e.key === "ArrowRight") api.nextTrack?.();
       else if (e.key === "ArrowLeft") api.prevTrack?.();
@@ -294,15 +376,18 @@ export default function App() {
     S.session === "TL1" || S.session === "TL2" || S.session === "TL3"
       ? S.session
       : "TL1";
-  const liveTxt = events.sc
-    ? "Safety Car"
-    : events.vsc
-      ? "VSC"
-      : S.ended
-        ? "Encerrado"
-        : S.running
-          ? "Ao vivo"
-          : "Parado";
+  const liveTxt =
+    lights > 0
+      ? "Largada"
+      : events.sc
+        ? "Safety Car"
+        : events.vsc
+          ? "VSC"
+          : S.ended
+            ? "Encerrado"
+            : S.running
+              ? "Ao vivo"
+              : "Parado";
   const hint =
     S.type === "race"
       ? `${meta.label} em ${S.track.name}: ${S.laps} voltas. Ajuste as forças e dê o play.`
@@ -378,6 +463,7 @@ export default function App() {
               <TimingTower
                 editMode={editMode}
                 onSelect={setSelectedCarKey}
+                startOrder={startOrder}
               />
             </section>
           </aside>
@@ -422,6 +508,7 @@ export default function App() {
                 onToggleMapEdit={toggleMapEdit}
                 selectedKey={selectedCarKey}
                 onSelect={setSelectedCarKey}
+                lights={lights}
               />
             </div>
             {!clean && (

@@ -183,6 +183,10 @@ export interface Car {
   pr?: PracticeState;
   /** Ritmo definido manualmente no controle de piloto. */
   pace?: DriverPace;
+  /** Deslocamento lateral da vaga no grid (em larguras de pista):
+   *  -0,35 = lado esquerdo, +0,35 = lado direito. Só vale parado no
+   *  grid da corrida (p < 0); ao andar, o carro volta à linha central. */
+  gridLat?: number;
   /** Tempo da volta atual (alvo). */
   lt: number;
 }

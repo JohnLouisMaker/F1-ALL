@@ -17,6 +17,10 @@ type DifMode = "leader" | "ahead";
 interface TimingTowerProps {
   editMode: boolean;
   onSelect: (key: string) => void;
+  /** Ordem no início da sessão (chaves "ti-di"), vinda do App: é a
+   *  referência das setas de ganho/perda. O App a fixa em cada reset,
+   *  então sobrevive a idas à página de equipes e a edições manuais. */
+  startOrder: string[];
 }
 
 /** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta.
@@ -24,7 +28,11 @@ interface TimingTowerProps {
  *  ou para baixo para mudar a posição do piloto (treino livre e corrida).
  *  O cabeçalho "Dif." alterna entre diferença para o líder e diferença
  *  para o piloto imediatamente à frente. */
-export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
+export function TimingTower({
+  editMode,
+  onSelect,
+  startOrder,
+}: TimingTowerProps) {
   useSimTick();
   const [difMode, setDifMode] = useState<DifMode>("leader");
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -42,6 +50,12 @@ export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
   const suppressClickRef = useRef(false);
 
   const o = order();
+  // Posição no início da sessão (grid na corrida, ordem do reset no
+  // treino/qualy), a partir do snapshot que o App fixa em cada reset.
+  const startPosOf = (key: string): number => {
+    const idx = startOrder.indexOf(key);
+    return idx < 0 ? 0 : idx + 1;
+  };
   const isRace = S.type === "race";
   const editable = editMode && (S.type === "practice" || S.type === "race");
   const movableKeys = new Set(movableCars().map(carKey));
@@ -160,6 +174,9 @@ export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
           </button>
         </span>
         <span>Melhor</span>
+        <span className="thead-delta" title="Ganhou/perdeu desde a largada">
+          Δ
+        </span>
       </div>
       <div
         className={`tower${editable ? " editing" : ""}`}
@@ -232,6 +249,9 @@ export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
             }
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
+          // Ganho/perda desde o início da sessão (positivo = ganhou).
+          const startPos = startPosOf(key);
+          const delta = startPos > 0 ? startPos - pos : 0;
           const rowStyle: CSSProperties | undefined = isDragged
             ? { transform: `translateY(${dragDy}px)` }
             : undefined;
@@ -284,6 +304,19 @@ export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
               <span className={`tgap ${cls}`}>{gapTxt}</span>
               <span className={`tbest ${bestCls}`}>
                 {c.best != null ? fmtTime(c.best) : "—"}
+              </span>
+              <span
+                key={`${key}-${delta}`}
+                className={`tdelta${delta > 0 ? " up" : delta < 0 ? " down" : ""}`}
+                title={
+                  delta > 0
+                    ? `Ganhou ${delta} posição(ões) desde a largada`
+                    : delta < 0
+                      ? `Perdeu ${-delta} posição(ões) desde a largada`
+                      : "Mesma posição da largada"
+                }
+              >
+                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${-delta}` : "—"}
               </span>
               <span className="tsmall"></span>
             </div>

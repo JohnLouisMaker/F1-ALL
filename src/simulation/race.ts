@@ -85,7 +85,13 @@ export function reset(practiceCfg?: PracticeConfig): void {
     if (isRace) {
       const gi = gridOrder.indexOf(`${c.ti}-${c.di}`);
       c.gridPos = gi;
-      c.p = -(gi + 1) * 0.0048;
+      // Grid parado em 2 colunas, escalonado, igual à F1: fileira =
+      // gi/2, lado alternado (gi par à esquerda, ímpar à direita) e
+      // uma fileira por trás da outra, atrás da linha de chegada.
+      // P1/P2 ficam na frente (p menos negativo) e order() segue certa.
+      const row = Math.floor(gi / 2);
+      c.p = -(row + 1) * 0.004;
+      c.gridLat = (gi % 2 === 0 ? -1 : 1) * 0.35;
       c.floor = Math.floor(c.p);
       c.tyre = gi < 10 ? "S" : gi < 16 ? "M" : "H";
       // estratégia inicial (agente de estratégia)

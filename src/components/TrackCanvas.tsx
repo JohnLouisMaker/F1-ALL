@@ -41,6 +41,8 @@ interface TrackCanvasProps {
    *  com o card de detalhe — vem do App, não é estado local. */
   selectedKey: string | null;
   onSelect: (key: string | null) => void;
+  /** Semáforo de largada (0 = apagado, 1–5 = luzes acesas), do App. */
+  lights: number;
 }
 
 /** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
@@ -53,6 +55,7 @@ export function TrackCanvas({
   onToggleMapEdit,
   selectedKey,
   onSelect,
+  lights,
 }: TrackCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoomPct, setZoomPct] = useState(100);
@@ -302,6 +305,16 @@ export function TrackCanvas({
   return (
     <div className="cwrap" style={{position:"relative"}}>
       {driverConfigCar && <DriverControlPanel car={driverConfigCar} onClose={() => setDriverConfigKey(null)} />}
+      {lights > 0 && (
+        <div className="start-lights" aria-label="Semáforo de largada">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span
+              key={i}
+              className={`sl-light${i < lights ? " on" : ""}`}
+            />
+          ))}
+        </div>
+      )}
       <canvas
         id="cv"
         ref={ref}
