@@ -79,10 +79,14 @@ export interface PracticeStint {
   goal: PracticeGoal;
 }
 
-/** Programa e estado de boxes de um carro no treino livre (só type "practice"). */
+/** Programa e estado de boxes de um carro em sessões sem largada
+ *  (treino livre e classificação): saída, volta rápida e retorno. */
 export interface PracticeState {
   /** Estado atual: nos boxes, volta de saída, na pista ou volta de entrada. */
   pit: PitState;
+  /** Tipo de programa: treino livre (stints variados) ou classificação
+   *  (stints rápidos e saídas mais espaçadas). */
+  kind: "practice" | "qualy";
   /** Stints planejados para a sessão (3–5). */
   stints: PracticeStint[];
   /** Hora da sessão (s) planejada para a saída de cada stint. */

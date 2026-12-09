@@ -526,8 +526,8 @@ export function draw(): void {
   });
   for (const c of cars) {
     if (c.retired) continue;
-    // Treino livre: carro nos boxes não aparece na pista.
-    if (S.type === "practice" && c.pr?.pit === "in") continue;
+    // Treino/classificação: carro nos boxes não aparece na pista.
+    if (c.pr?.pit === "in") continue;
     if (c.p < 0 && S.type !== "race") continue;
     let f = c.p;
     if (f < 0) f = f - Math.floor(f);

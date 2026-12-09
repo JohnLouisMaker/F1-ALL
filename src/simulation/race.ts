@@ -1,5 +1,5 @@
 // Montagem da sessão: grid de largada, carros, estratégias iniciais.
-import { planPractice } from "../ai/practice-agent";
+import { planPractice, planQualy } from "../ai/practice-agent";
 import { planStrategy } from "../ai/strategy-agent";
 import { SES_META, TEAMS } from "../data/teams";
 import type { Car, PracticeConfig, SessionWeather } from "../types";
@@ -140,6 +140,14 @@ export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
       // Treino livre: todos começam nos boxes com o programa da IA,
       // moldado pela configuração da sessão (duração e voltas).
       c.pr = planPractice(c, S.dur, cfg);
+      c.startDelay = undefined;
+    } else if (S.type === "qualy") {
+      // Classificação (Q1–Q3 e SQ1–SQ3): mesma mecânica de boxes do
+      // treino, mas com programa de voltas rápidas e saídas escalonadas.
+      c.p = 0;
+      c.floor = 0;
+      c.tyre = "S";
+      c.pr = planQualy(c, S.dur);
       c.startDelay = undefined;
     } else {
       c.p = 0;

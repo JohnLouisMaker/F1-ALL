@@ -19,16 +19,17 @@ export function setDnf(car: Car, on: boolean): void {
   if (on) {
     car.retired = true;
     car.dnfLap = Math.max(0, Math.floor(car.p));
-    if (S.type === "practice" && car.pr) car.pr.pit = "in";
+    if (car.pr) car.pr.pit = "in";
   } else {
     car.retired = false;
     car.dnfLap = null;
-    if (S.type === "practice" && car.pr) {
+    if (car.pr) {
       car.pr.pit = "in";
       // Parada mínima nos boxes antes de uma nova saída (igual ao
       // scheduleNextStint do agente). Se o programa já acabou, o
       // practiceTick não encontra stint e ele fica nos boxes.
-      car.pr.nextExitAt = S.clock + 180;
+      car.pr.nextExitAt =
+        S.clock + (car.pr.kind === "qualy" ? 45 : 180);
     }
   }
   emitSim();

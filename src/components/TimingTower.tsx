@@ -22,6 +22,8 @@ interface TimingTowerProps {
    *  referência das setas de ganho/perda. O App a fixa em cada reset,
    *  então sobrevive a idas à página de equipes e a edições manuais. */
   startOrder: string[];
+  /** Atualiza a referência quando a ordem é editada antes da largada. */
+  onPreStartOrderChange?: (keys: string[]) => void;
   /** Piloto selecionado (chave "ti-di")): destaca a linha na torre. */
   selectedKey?: string | null;
 }
@@ -35,6 +37,7 @@ export function TimingTower({
   editMode,
   onSelect,
   startOrder,
+  onPreStartOrderChange,
   selectedKey,
 }: TimingTowerProps) {
   useSimTick();
@@ -168,6 +171,10 @@ export function TimingTower({
     suppressClickRef.current = true;
     const k = dropIndexAt(e.clientY, d.key);
     moveCarToPosition(d.car, k + 1);
+    // A edição no grid faz parte da largada, não é um ganho/perda de corrida.
+    if (S.type === "race" && !S.running && S.clock === 0) {
+      onPreStartOrderChange?.(order().map(carKey));
+    }
     emitSim();
   };
 
@@ -295,8 +302,15 @@ export function TimingTower({
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
           // Ganho/perda desde o início da sessão (positivo = ganhou).
+          // Antes da largada (corrida fresca, sem o semáforo apagado) a
+          // classificação ainda é o grid: mexer no alinhamento não é
+          // ganhar nem perder posição, então o delta fica zerado até o
+          // start de verdade.
+          const raceNotStarted =
+            isRace && !S.running && S.clock === 0 && !S.ended;
           const startPos = startPosOf(key);
-          const delta = startPos > 0 ? startPos - pos : 0;
+          const delta =
+            raceNotStarted || startPos <= 0 ? 0 : startPos - pos;
           const rowStyle: CSSProperties | undefined = isDragged
             ? { transform: `translateY(${dragDy}px)` }
             : undefined;
@@ -338,7 +352,7 @@ export function TimingTower({
               <span className="tdrv">
                 <span className="tdrv-line">
                   <b>{c.code}</b>
-                  {S.type === "practice" && !c.retired && c.pr?.pit === "in" && (
+                  {!isRace && !c.retired && c.pr?.pit === "in" && (
                     <span className="pit-tag">BOXES</span>
                   )}
                 </span>

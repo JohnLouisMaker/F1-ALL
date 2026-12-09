@@ -107,6 +107,7 @@ export function planPractice(
     exits.push(dur - 480 + rand(-60, 120));
   return {
     pit: "in",
+    kind: "practice",
     stints,
     exits,
     stint: 0,
@@ -114,6 +115,58 @@ export function planPractice(
     nextExitAt: exits[0],
     eagerness,
     lapBudget,
+    flyingLaps: 0,
+  };
+}
+
+/** Planeja o programa de uma sessão de classificação (Q1–Q3 e SQ1–SQ3).
+ *  A mecânica é a mesma do treino livre — saída dos boxes, volta rápida,
+ *  entrada e nova tentativa —, mas o programa é só de voltas rápidas:
+ *  stints curtos, saídas escalonadas e correria na parte final, quando a
+ *  pista está mais rápida. Assim os carros vão saindo e a intensidade
+ *  cresce ao longo do tempo, em vez de todos estarem na pista desde o 0. */
+export function planQualy(c: Car, dur: number): PracticeState {
+  const eagerness = clamp(
+    0.45 +
+      (c.perf - 82) * 0.015 +
+      (Math.random() + Math.random() + Math.random() - 1.5) * 0.22,
+    0.15,
+    0.95,
+  );
+  // Sessão curta (Q3/SQ3) comporta duas tentativas; etapas mais longas
+  // podem ter uma saída intermediária. Cada stint é curto: 1–2 voltas
+  // rápidas, suficiente para uma volta lançada limpa.
+  const n = dur < 900 ? 2 : Math.random() < 0.55 ? 2 : 3;
+  const stints: PracticeStint[] = [];
+  for (let i = 0; i < n; i++)
+    stints.push({
+      laps: 1 + Math.floor(Math.random() * 2),
+      tyre: "S",
+      goal: "qualisim",
+    });
+  // Saídas escalonadas: a primeira cedo e espalhada (ninguém sai todo de
+  // uma vez), a(s) seguinte(s) deslocada(s) para o fim, criando a
+  // correria final típica da classificação. A janela da primeira saída
+  // é curta o bastante para sobrar tempo para a última tentativa.
+  const exits: number[] = [];
+  const firstWindow = Math.min(dur < 900 ? 120 : 260, dur * 0.22);
+  exits.push(
+    10 + Math.random() * firstWindow * (1.25 - eagerness * 0.5),
+  );
+  if (n === 2) exits.push(dur * 0.62 + rand(-30, 40));
+  else {
+    exits.push(dur * 0.34 + rand(-30, 50));
+    exits.push(dur * 0.72 + rand(-30, 40));
+  }
+  return {
+    pit: "in",
+    kind: "qualy",
+    stints,
+    exits,
+    stint: 0,
+    lapsLeft: 0,
+    nextExitAt: exits[0],
+    eagerness,
     flyingLaps: 0,
   };
 }
@@ -128,8 +181,11 @@ export function practiceTick(
 ): void {
   const pr = c.pr;
   if (!pr || pr.pit !== "in") return;
+  const isQualy = pr.kind === "qualy";
   const remaining = dur - clock;
-  if (remaining < 240) return; // não há tempo para um stint útil
+  // Não há tempo para um stint útil (a classificação aceita uma janela
+  // final mais curta que o treino: saída + ao menos uma volta lançada).
+  if (remaining < (isQualy ? 200 : 240)) return;
   if (clock < pr.nextExitAt) return;
   const stint = pr.stints[pr.stint];
   if (!stint) return;
@@ -138,9 +194,9 @@ export function practiceTick(
   const { track } = weatherTemps();
   const raining = weather.cond === "chuva";
   const rainComing = !raining && fc.cond === "chuva" && fc.inSeconds < 240;
-  // Correria final (últimos 10 min): priorizar concluir — ignora as
-  // esperas por clima seco, tráfego e temperatura.
-  const finalRush = remaining < 600;
+  // Correria final: priorizar concluir — ignora as esperas por clima seco,
+  // tráfego e temperatura. Na classificação ela é mais curta.
+  const finalRush = remaining < (isQualy ? 240 : 600);
 
   // Chuva agora: esperar a janela seca, se ela vem logo; se a chuva vai
   // durar, só os mais ansiosos saem para testar no molhado. Na correria
@@ -160,9 +216,11 @@ export function practiceTick(
     return;
   }
 
-  // Tráfego: pista lotada, esperar uma volta limpa (salvo na correria final).
-  if (onTrack >= 14 && remaining > 600) {
-    pr.nextExitAt = clock + rand(30, 90);
+  // Tráfego: pista lotada, esperar uma volta limpa (salvo na correria
+  // final). Na classificação o limite é menor: todos querem pista livre.
+  const trafficLimit = isQualy ? 9 : 14;
+  if (onTrack >= trafficLimit && remaining > (isQualy ? 300 : 600)) {
+    pr.nextExitAt = clock + rand(20, 60);
     return;
   }
 
@@ -227,9 +285,10 @@ function scheduleNextStint(
     pr.nextExitAt = Infinity;
     return;
   }
-  // Parada mínima nos boxes para ajustes: 3–7 min, mesmo que a hora
-  // planejada já tenha passado.
-  const minBox = 180 + Math.random() * 240;
+  // Parada mínima nos boxes: no treino são 3–7 min de ajustes; na
+  // classificação o piloto volta rápido para a próxima tentativa.
+  const isQualy = pr.kind === "qualy";
+  const minBox = isQualy ? 30 + Math.random() * 75 : 180 + Math.random() * 240;
   // Enxuga o próximo stint ao que falta do orçamento.
   if (pr.lapBudget != null) {
     const remaining = pr.lapBudget - pr.flyingLaps;
@@ -264,7 +323,13 @@ function scheduleNextStint(
   }
   const planned = pr.exits[pr.stint] ?? clock + minBox;
   pr.nextExitAt = Math.max(planned, clock + minBox);
-  // Último stint precisa de ~4 min para a simulação de classificação.
-  const limit = pr.stint === pr.stints.length - 1 ? dur - 240 : dur - 300;
+  // Último stint precisa de tempo para a simulação de classificação.
+  const lastLimit = isQualy ? dur - 200 : dur - 240;
+  const limit =
+    pr.stint === pr.stints.length - 1
+      ? lastLimit
+      : isQualy
+        ? dur - 180
+        : dur - 300;
   if (pr.nextExitAt > limit) pr.nextExitAt = Infinity;
 }

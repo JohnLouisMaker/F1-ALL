@@ -4,6 +4,7 @@ import { changeTyre as applyTyre, fmtGap, fmtTime, mins, order, S } from "../sim
 import { emitSim } from "../simulation/simBus";
 import { setTyreWear } from "../simulation/tyres";
 import { setTrackState, trackState, TRACK_STATES } from "../simulation/weather";
+import { setDnf } from "../simulation/dnf";
 import type { Car, DriverPace, DriverSkill, Tyre, TrackState } from "../types";
 import { draw } from "../ui/canvas-renderer";
 import { TeamAvatar } from "./TeamLogoEditor";
@@ -129,6 +130,11 @@ export function RaceDirectorPanel({
     if (!car) return;
     car.pace = v as DriverPace;
     emitSim();
+  };
+  const toggleDnf = () => {
+    if (!car || car.fin) return;
+    setDnf(car, !car.retired);
+    draw();
   };
   const changeLap = (v: string) => {
     if (!car) return;
@@ -346,6 +352,15 @@ export function RaceDirectorPanel({
                 <span>Volta {lapNow} · {lapPct}%</span>
               </div>
             )}
+            <button
+              type="button"
+              className={`btn ${car.retired ? "soft" : "danger"}`}
+              onClick={toggleDnf}
+              disabled={car.fin}
+              title={car.retired ? "Reintegrar piloto à sessão" : "Dar DNF ao piloto"}
+            >
+              {car.retired ? "Reintegrar à sessão" : "Dar DNF"}
+            </button>
             {isRace && car.fin && car.finishTime != null && (
               <p className="driver-extra">
                 Chegada: {fmtTime(car.finishTime)}

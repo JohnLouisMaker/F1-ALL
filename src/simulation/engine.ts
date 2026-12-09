@@ -2,7 +2,7 @@
 // Também hospeda os utilitários compartilhados (tempos, aleatório).
 import { drsFactor, overtakeLunge } from "../ai/overtaking-agent";
 import { pitLossSeconds, shouldPit } from "../ai/pit-agent";
-import { practiceLapDone, practiceTick } from "../ai/practice-agent";
+import { planQualy, practiceLapDone, practiceTick } from "../ai/practice-agent";
 import { directorOnRetirement, directorRandomCheck } from "../ai/race-director";
 import { nextCompound } from "../ai/strategy-agent";
 import { TEAMS } from "../data/teams";
@@ -146,8 +146,9 @@ export function paceForLap(c: Car): number {
       paceDelta[pace] +
       (S.session === "Qualy" ? gauss(0.11) : gauss(0.16)) +
       gauss(controlError);
-    if (S.type === "practice" && c.pr) {
-      // Composto e desgaste passam a contar no treino (leve).
+    if (c.pr) {
+      // Composto e desgaste passam a contar também (leve) no treino e
+      // na classificação.
       t += tyreOffset(c.tyre) + c.wear * 0.8 + tempPace();
       // Volta de saída/entrada é lenta; nos boxes, a próxima é a de saída.
       if (c.pr.pit !== "track") t += 9;
@@ -182,6 +183,9 @@ export function step(dt: number): void {
   S.clock += dt;
   const isRace = S.type === "race";
   const isPractice = S.type === "practice";
+  // Treino livre e classificação usam a mesma mecânica de boxes
+  // (saída, volta rápida, entrada, nova tentativa).
+  const hasPitProgram = isPractice || S.type === "qualy";
   if (updateWeather(dt)) S.wxChanged = true;
   if (isRace) directorRandomCheck(S, dt);
   if (!isRace && S.clock >= S.dur) {
@@ -194,11 +198,11 @@ export function step(dt: number): void {
     return;
   }
 
-  // Treino livre: quantos carros estão fora dos boxes (calculado uma vez
-  // por tick; o agente usa para adiar a saída e buscar volta limpa).
-  // Aposentados (DNF manual) não contam: não estão na pista.
+  // Treino/classificação: quantos carros estão fora dos boxes (calculado
+  // uma vez por tick; o agente usa para adiar a saída e buscar volta
+  // limpa). Aposentados (DNF manual) não contam: não estão na pista.
   let onTrack = 0;
-  if (isPractice) {
+  if (hasPitProgram) {
     for (let i = 0; i < S.cars.length; i++) {
       const c = S.cars[i];
       if (c.retired) continue;
@@ -217,8 +221,9 @@ export function step(dt: number): void {
   for (let i = 0; i < running.length; i++) {
     const c = running[i];
     if (isRace && c.p >= S.laps) continue;
-    if (isPractice && c.pr) {
-      // Treino livre: a IA decide a saída dos boxes; parado lá, não avança.
+    if (hasPitProgram && c.pr) {
+      // Treino/classificação: a IA decide a saída dos boxes; parado lá,
+      // não avança.
       practiceTick(c, S.clock, S.dur, onTrack);
       if (c.pr.pit === "in") {
         c.lt = paceForLap(c);
@@ -292,10 +297,11 @@ export function onLap(c: Car, lap: number): void {
     EXCELENTE: 1.34,
   };
   if (!isRace) {
-    if (S.type === "practice" && c.pr) {
-      // Transição de estado do treino (saída -> pista -> entrada -> boxes).
+    if (c.pr) {
+      // Transição de estado (saída -> pista -> entrada -> boxes), tanto
+      // no treino livre quanto na classificação.
       practiceLapDone(c, S.clock, S.dur);
-      // Desgaste passa a contar no treino (leve).
+      // Desgaste passa a contar (leve).
       c.wear +=
         tyreWear(c.tyre) *
         weatherWearFactor() *
@@ -361,8 +367,8 @@ export function endSession(): void {
   }
   S.ended = true;
   S.running = false;
-  // Fim do treino: todo mundo volta aos boxes.
-  if (S.type === "practice") {
+  // Fim do treino/classificação: todo mundo volta aos boxes.
+  if (S.type === "practice" || S.type === "qualy") {
     for (const c of S.cars) if (c.pr) c.pr.pit = "in";
   }
 }
@@ -387,13 +393,22 @@ function advanceQualyStage(): void {
   const allKeys = new Set(S.qualyParticipants);
   S.qualyParticipants = nextCars.map(carKey);
 
+  S.qualyStage = (stage + 1) as 2 | 3;
+  S.clock = 0;
+  // Durações padrão equivalentes a 18/15/12 min; o ajuste configurado
+  // para a classificação escala as três etapas sem mudar essa diferença.
+  const baseMin = S.qualyDurationMin;
+  S.dur = Math.max(1, baseMin - (S.qualyStage - 1) * 3) * 60;
+
   // Os eliminados deixam a pista; os classificados iniciam a etapa seguinte
-  // com uma nova tentativa, sem apagar os snapshots já registrados.
+  // com uma nova tentativa, sem apagar os snapshots já registrados. Cada
+  // classificados recebe um novo programa de boxes para a etapa.
   for (const c of S.cars) {
     if (!allKeys.has(carKey(c))) continue;
     if (!nextKeys.has(carKey(c))) {
       c.p = -1;
       c.floor = -1;
+      c.pr = undefined;
       continue;
     }
     c.p = 0;
@@ -402,15 +417,11 @@ function advanceQualyStage(): void {
     c.best = null;
     c.last = null;
     c.laps = [];
-    c.startDelay = Math.random() * 0.6;
+    c.tyre = "S";
+    c.wear = 0;
+    c.pr = planQualy(c, S.dur);
+    c.startDelay = undefined;
   }
-
-  S.qualyStage = (stage + 1) as 2 | 3;
-  S.clock = 0;
-  // Durações padrão equivalentes a 18/15/12 min; o ajuste configurado
-  // para a classificação escala as três etapas sem mudar essa diferença.
-  const baseMin = S.qualyDurationMin;
-  S.dur = Math.max(1, baseMin - (S.qualyStage - 1) * 3) * 60;
 }
 
 export function order(): Car[] {
@@ -434,7 +445,11 @@ export function order(): Car[] {
     const eligible = S.cars.filter(
       (c) => !participants || participants.has(carKey(c)),
     );
-    if (S.type === "qualy") return eligible.sort(byBest);
+    if (S.type === "qualy") {
+      const retired = eligible.filter((c) => c.retired).sort(byBest);
+      const active = eligible.filter((c) => !c.retired).sort(byBest);
+      return [...active, ...retired];
+    }
     const retired = eligible.filter((c) => c.retired).sort(byBest);
     const active = eligible.filter((c) => !c.retired);
     if (S.manualOrder) {

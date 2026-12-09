@@ -171,6 +171,11 @@ export default function App() {
             lightsActiveRef.current = false;
             lightsTimerRef.current = null;
             setLights(0);
+            // A referência de ganho/perda começa na ordem real da largada.
+            // Isso inclui qualquer edição feita enquanto os carros ainda
+            // estavam parados no grid, que não deve contar como movimento
+            // durante a corrida.
+            setStartOrder(order().map(carKey));
             S.running = true;
             lastTsRef.current = 0;
             emitSim();
@@ -685,6 +690,7 @@ export default function App() {
                 editMode={editMode}
                 onSelect={setSelectedCarKey}
                 startOrder={startOrder}
+                onPreStartOrderChange={setStartOrder}
                 selectedKey={selectedCarKey}
               />
             </section>

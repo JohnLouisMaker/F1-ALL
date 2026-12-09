@@ -28,7 +28,8 @@ export function movableCars(): Car[] {
  *  finalizados nem carros nos boxes no treino. */
 export function isCarOnTrack(c: Car): boolean {
   if (c.retired || c.fin) return false;
-  if (S.type === "practice" && c.pr?.pit === "in") return false;
+  // Treino e classificação: carro nos boxes não está na pista.
+  if (c.pr?.pit === "in") return false;
   if (c.p < 0 && S.type !== "race") return false;
   return true;
 }
