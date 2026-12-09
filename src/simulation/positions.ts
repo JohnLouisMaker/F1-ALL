@@ -17,11 +17,11 @@ export const carKey = (c: Car): string => `${c.ti}-${c.di}`;
 /** Épsilon de volta para inserir um carro à frente de outro (o mesmo do mergulho de ultrapassagem). */
 const EPS = 0.0006;
 
-/** Carros que podem ser movidos manualmente. Em corrida, abandonados e finalizados ficam de fora. */
+/** Carros que podem ser movidos manualmente. Em corrida, abandonados e finalizados ficam de fora; no treino, abandonados (DNF manual) também ficam de fora. */
 export function movableCars(): Car[] {
   if (S.type === "race")
     return S.cars.filter((c) => !c.retired && !c.fin);
-  return [...S.cars];
+  return S.cars.filter((c) => !c.retired);
 }
 
 /** Carro desenhado na pista (selecionável/arrastável): sem abandonados,
@@ -79,9 +79,10 @@ export function moveCarToPosition(car: Car, targetPos: number): void {
  *    p entre os carros na pista — sem isso o arrastar na pista não
  *    refletiria no HUD, pois a ordem do treino vem da melhor volta. */
 export function dragCarToTrackFraction(car: Car, f: number): void {
+  // DNF/finalizado nunca é reposicionado pelo arrastar.
+  if (car.retired || car.fin) return;
   const frac = (((f % 1) + 1) % 1);
   if (S.type === "race") {
-    if (car.retired || car.fin) return;
     // Carro ainda no grid tem floor -1: o arrastar o coloca na volta 1,
     // na fração solta — sem isso ele seria desenhado no meio da pista
     // mas continuaria em último na torre (p negativo).
@@ -122,6 +123,8 @@ export function swapCars(a: Car, b: Car): void {
     b.p = pa;
     b.floor = fa;
   } else {
+    // DNF não troca de posição no treino.
+    if (a.retired || b.retired) return;
     const keys = currentOrderKeys();
     const ia = keys.indexOf(carKey(a));
     const ib = keys.indexOf(carKey(b));
@@ -193,6 +196,8 @@ export function moveCarToTrackRank(car: Car, targetPos: number): void {
 
 /** Treino: reordena a lista de exibição (os tempos não são tocados). */
 function moveCarToPositionPractice(car: Car, targetPos: number): void {
+  // DNF não ocupa posição ativa nem é movido.
+  if (car.retired) return;
   const keys = currentOrderKeys();
   const idx = keys.indexOf(carKey(car));
   if (idx < 0) return;

@@ -1,7 +1,10 @@
 import type { Car, DriverPace, Tyre } from "../types";
 import { S } from "../simulation/engine";
 import { emitSim } from "../simulation/simBus";
+import { setDnf } from "../simulation/dnf";
 import { strategyAdvice } from "../simulation/strategy-advice";
+import { setTyreWear } from "../simulation/tyres";
+import { draw } from "../ui/canvas-renderer";
 
 const paces: DriverPace[] = ["MEDIO", "FORTE", "RUIM", "ATACAR", "GERENCIANDO"];
 
@@ -20,6 +23,9 @@ export function DriverControlPanel({ car, onClose }: { car: Car; onClose: () => 
         <option value="S">Macio</option><option value="M">Médio</option><option value="H">Duro</option><option value="I">Intermediário</option><option value="W">Chuva pesada</option>
       </select>
     </label>
+    <label style={{display:"block",marginTop:8}}>Desgaste do pneu (%)
+      <input type="number" min={0} max={100} value={Math.round(car.wear*100)} disabled={car.retired || car.fin} onChange={e=>change(()=>{setTyreWear(car, Number(e.target.value)||0);})} style={{display:"block",width:"100%"}}/>
+    </label>
     <label style={{display:"block",marginTop:8}}>Volta atual
       <input type="number" min="1" max={S.laps} value={lap} onChange={e=>change(()=>{const n=Math.max(1,Math.min(S.laps,Number(e.target.value)||1));car.p=n-1+(car.p%1);})} style={{display:"block",width:"100%"}}/>
     </label>
@@ -29,5 +35,6 @@ export function DriverControlPanel({ car, onClose }: { car: Car; onClose: () => 
       </select>
     </label>
     <div style={{marginTop:10,padding:9,background:"#252d38",borderRadius:6,fontSize:12}}><b>IA de estratégia</b><p style={{margin:"5px 0 0"}}>{advice}</p><small>Baseada apenas em desgaste, volta e proximidade simulada; não usa telemetria real.</small></div>
+    <button type="button" onClick={()=>change(()=>{setDnf(car, !car.retired); draw();})} style={{display:"block",width:"100%",marginTop:10,padding:"8px 10px",borderRadius:6,border:"1px solid var(--line, #39414d)",background:car.retired?"#2f7d4f":"#7a2e2e",color:"#fff",fontWeight:700,cursor:"pointer"}}>{car.retired?"↩ Remover abandono (DNF)":"🏁 Marcar abandono (DNF)"}</button>
   </section>;
 }

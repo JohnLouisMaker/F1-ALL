@@ -1965,6 +1965,13 @@ kbd {
   width: 100%;
   margin-top: 6px;
 }
+/* DNF no detalhe do piloto: desfazer o abandono volta a integrar o
+ * piloto à sessão. */
+.dnf-btn.undo {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #07140d;
+}
 /* Card de detalhe do piloto (no lugar do antigo card de Eventos):
  * ocupa o mesmo lugar e tamanho na coluna da direita. */
 .driver-card {

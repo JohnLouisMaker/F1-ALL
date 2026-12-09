@@ -120,20 +120,38 @@ npm run preview
   ao selecionar — quem mostra o piloto selecionado é o card de detalhe
   (e, no mapa, o anel branco ao redor da bolinha).
 - **Detalhe do piloto editável**: no mesmo card dá para mudar o **pneu**
-  (Macio/Médio/Duro/**Intermediário**/**Chuva pesada**), o **ritmo** (MEDIO, FORTE, RUIM, ATACAR ou
-  GERENCIANDO) e a **volta atual** do piloto selecionado — na corrida de
+  (Macio/Médio/Duro/**Intermediário**/**Chuva pesada**), o **desgaste do
+  pneu** (campo numérico 0–100%, que passa a valer no ritmo das próximas
+  voltas pela lógica de pneus existente — 100% força a parada do agente
+  de pit na volta seguinte; os tempos já registrados não mudam), o
+  **ritmo** (MEDIO, FORTE, RUIM, ATACAR ou GERENCIANDO) e a **volta atual** do piloto selecionado — na corrida de
   1 até o total de voltas, no treino/qualy só com mínimo 1. A volta fica
   travada quando o piloto abandonou ou finalizou. Abaixo das estatísticas
   o card mostra **o que fazer** — a recomendação da **IA de estratégia**
   (a mesma do painel flutuante de controle do piloto, calculada num
   helper compartilhado a partir de desgaste, volta e proximidade
   simulada). Mudar aqui ou no painel flutuante dá no mesmo: os dois
-  editam o mesmo piloto e ficam sincronizados. São **5 compostos**:
+  editam o mesmo piloto e ficam sincronizados (o flutuante também tem o
+  campo de desgaste e o botão de DNF). São **5 compostos**:
   S Macio, M Médio, H Duro, I Intermediário e W Chuva pesada (a torre
   mostra a letra I em verde e W em azul). I e W só entram por escolha
   manual nos selects — a largada padrão continua S/M/H por posição no
   grid — e os valores de ritmo/desgaste deles são estimativas de
   simulação (I +0,40 s/volta, W +0,85 s/volta).
+- **DNF manual (abandono)**: no card **Detalhe do piloto** (e no painel
+  flutuante) o botão **🏁 Marcar abandono (DNF)** tira o piloto da
+  classificação ativa usando a mesma flag de abandono do motor: ele para
+  de correr, não registra novas voltas, não disputa posições e some da
+  pista; a torre reordena os demais sozinha e ele passa a aparecer como
+  **DNF** (na torre, no card e na classificação final, sem pontos). Os
+  tempos e o histórico de antes do abandono são preservados, e ele nunca
+  volta sozinho — no treino ele fica nos boxes e o agente não o manda
+  sair. O botão **↩ Remover abandono (DNF)** reintegra o piloto: na
+  corrida ele retoma do ponto onde parou; no treino volta aos boxes e o
+  agente pode mandá-lo sair de novo. Pilotos DNF não podem ser movidos:
+  as linhas deles não arrastam na torre, a bolinha some da pista e os
+  comandos de posição recusam DNF. O botão **Simular abandono** da
+  direção de prova usa o mesmo caminho.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -162,7 +180,10 @@ npm run preview
   roda do mouse não muda o zoom enquanto você arrasta um carro. A barra flutuante
   no rodapé da pista tem botões +/−, slider com a porcentagem, reset (⟲)
   e os atalhos de nomes/setores. Qualquer ponto da pista pode ser trazido
-  ao centro da tela.
+  ao centro da tela. O mapa é limpo: dentro do canvas ficam só o traçado,
+  os setores, as setas de sentido, a linha de chegada e as bolinhas dos
+  carros (com os códigos, pelo botão **Nomes**) — a marca d'água com o
+  selo da sessão foi removida porque duplicava o selo do overlay.
 - **Modo "só pista + HUD"**: o botão ⛶ Só pista na barra da pista (ou a
   tecla `F`) esconde todo o resto — controles, equipes, direção de prova,
   resultados, cabeçalho e rodapé — deixando na tela só a pista (ocupando
@@ -207,7 +228,8 @@ f1-race-control/
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts,
-    │                     # practice-config.ts, positions.ts
+    │                     # practice-config.ts, positions.ts, dnf.ts,
+    │                     # strategy-advice.ts
     ├── ai/               # strategy-agent.ts, pit-agent.ts,
     │                     # overtaking-agent.ts, race-director.ts,
     │                     # practice-agent.ts
@@ -317,7 +339,19 @@ f1-race-control/
    **Intermediário** e depois para **Chuva pesada** (no detalhe e no
    painel flutuante) e confira a letra **I** (verde) e **W** (azul) na
    torre de tempos.
-7. Feche com o botão **✕** no card: volta o placeholder pedindo para
+7. No mesmo card, digite `90` no campo de **desgaste** do pneu: a barra
+   de desgaste enche e a **IA de estratégia** passa a recomendar
+   gerenciar/preservar; nas próximas voltas o piloto fica mais lento
+   pelo desgaste, sem mudar os tempos já registrados. Digite `100` e
+   veja o agente de pit chamá-lo na volta seguinte (corrida).
+8. No mesmo card, clique em **🏁 Marcar abandono (DNF)**: o piloto some
+   da pista, a torre reordena os demais e ele aparece como **DNF** no
+   fim (e o card mostra "DNF" no lugar da posição). Ele não anda mais
+   nem registra voltas; tente arrastar a linha dele na torre (modo
+   ✎ Editar) — ela não arrasta. Clique em **↩ Remover abandono (DNF)**:
+   na corrida ele retoma do ponto onde parou; no treino ele volta aos
+   boxes e o agente pode mandá-lo sair de novo.
+9. Feche com o botão **✕** no card: volta o placeholder pedindo para
    clicar num piloto. O card **Eventos da sessão** não existe mais.
 
 ## Como testar a largada e as setas do HUD

@@ -225,7 +225,11 @@ export function TimingTower({
             }
           } else {
             const above = i > 0 ? o[i - 1] : null;
-            if (c.best == null) {
+            if (c.retired) {
+              // Abandono (DNF manual): fora da classificação ativa.
+              gapTxt = "DNF";
+              cls = "out";
+            } else if (c.best == null) {
               gapTxt = "—";
               cls = "out";
             } else if (pos === 1)
@@ -289,7 +293,7 @@ export function TimingTower({
               <span className="tdrv">
                 <span className="tdrv-line">
                   <b>{c.code}</b>
-                  {S.type === "practice" && c.pr?.pit === "in" && (
+                  {S.type === "practice" && !c.retired && c.pr?.pit === "in" && (
                     <span className="pit-tag">BOXES</span>
                   )}
                 </span>

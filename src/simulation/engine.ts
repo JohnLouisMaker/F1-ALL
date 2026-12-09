@@ -156,10 +156,13 @@ export function step(dt: number): void {
 
   // Treino livre: quantos carros estão fora dos boxes (calculado uma vez
   // por tick; o agente usa para adiar a saída e buscar volta limpa).
+  // Aposentados (DNF manual) não contam: não estão na pista.
   let onTrack = 0;
   if (isPractice) {
     for (let i = 0; i < S.cars.length; i++) {
-      const pr = S.cars[i].pr;
+      const c = S.cars[i];
+      if (c.retired) continue;
+      const pr = c.pr;
       if (pr && pr.pit !== "in") onTrack++;
     }
   }
@@ -297,34 +300,35 @@ export function endSession(): void {
 
 export function order(): Car[] {
   const isRace = S.type === "race";
-  // Treino com ordem manual: a torre e a classificação final mostram a
-  // ordem definida pelo usuário; quem ficou de fora do mapa cai para o
-  // fim, pela ordem natural (melhor volta).
-  if (!isRace && S.manualOrder) {
-    const byKey = new Map(S.cars.map((c) => [`${c.ti}-${c.di}`, c]));
-    const listed: Car[] = [];
-    for (const k of S.manualOrder) {
-      const c = byKey.get(k);
-      if (c) {
-        listed.push(c);
-        byKey.delete(k);
+  const byBest = (a: Car, b: Car) => (a.best ?? 1e9) - (b.best ?? 1e9);
+  // Treino/qualy: aposentados (DNF manual) saem da classificação ativa
+  // e vão para o fim, com os tempos registrados preservados. A ordem
+  // manual, quando ativa, vale só para os pilotos em atividade.
+  if (!isRace) {
+    const retired = S.cars.filter((c) => c.retired).sort(byBest);
+    const active = S.cars.filter((c) => !c.retired);
+    if (S.manualOrder) {
+      const byKey = new Map(active.map((c) => [`${c.ti}-${c.di}`, c]));
+      const listed: Car[] = [];
+      for (const k of S.manualOrder) {
+        const c = byKey.get(k);
+        if (c) {
+          listed.push(c);
+          byKey.delete(k);
+        }
       }
+      const rest = [...byKey.values()].sort(byBest);
+      return [...listed, ...rest, ...retired];
     }
-    const rest = [...byKey.values()].sort(
-      (a, b) => (a.best ?? 1e9) - (b.best ?? 1e9),
-    );
-    return [...listed, ...rest];
+    return [...active.sort(byBest), ...retired];
   }
   return [...S.cars].sort((a, b) => {
-    if (isRace) {
-      if (a.fin && b.fin) return (a.finishTime ?? 0) - (b.finishTime ?? 0);
-      if (a.fin) return -1;
-      if (b.fin) return 1;
-      if (a.retired && b.retired) return b.floor - a.floor || b.p - a.p;
-      if (a.retired) return 1;
-      if (b.retired) return -1;
-      return b.p - a.p;
-    }
-    return (a.best ?? 1e9) - (b.best ?? 1e9);
+    if (a.fin && b.fin) return (a.finishTime ?? 0) - (b.finishTime ?? 0);
+    if (a.fin) return -1;
+    if (b.fin) return 1;
+    if (a.retired && b.retired) return b.floor - a.floor || b.p - a.p;
+    if (a.retired) return 1;
+    if (b.retired) return -1;
+    return b.p - a.p;
   });
 }

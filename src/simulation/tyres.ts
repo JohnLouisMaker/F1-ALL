@@ -3,7 +3,21 @@
 // usuário; os valores são estimativas de simulação — mais lentos que o
 // seco em pista seca, com desgaste intermediário. Não há física de
 // chuva por pneu além disso: o ritmo de chuva já existe via weatherPace.
-import type { Tyre } from "../types";
+import type { Car, Tyre } from "../types";
+
+/** Desgaste máximo editável (100% = pneu no fim da vida). O agente de
+ *  pit já para com wear >= 1, então 100% força a parada na próxima
+ *  volta; a IA de estratégia já lê os limiares 0,45/0,75. */
+export const MAX_WEAR_PCT = 100;
+
+/** Edição manual do desgaste do pneu em uso (0–100%). O valor é
+ *  guardado na mesma escala do motor (fração 0–1) e passa a valer no
+ *  cálculo de ritmo das próximas voltas via paceForLap; os tempos já
+ *  registrados não são tocados (lt só é recalculado no próximo onLap). */
+export function setTyreWear(car: Car, pct: number): void {
+  const v = Number(pct);
+  car.wear = Math.max(0, Math.min(MAX_WEAR_PCT, Number.isNaN(v) ? 0 : v)) / 100;
+}
 
 export function tyreOffset(t: Tyre): number {
   if (t === "S") return -0.55;

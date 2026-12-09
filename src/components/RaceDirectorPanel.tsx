@@ -8,7 +8,9 @@ import {
   startVSC,
 } from "../simulation/events";
 import { emitSim } from "../simulation/simBus";
+import { setDnf } from "../simulation/dnf";
 import { strategyAdvice } from "../simulation/strategy-advice";
+import { setTyreWear } from "../simulation/tyres";
 import { weather, WEATHER } from "../simulation/weather";
 import type { Car, DriverPace, Tyre, WeatherCond } from "../types";
 import { draw } from "../ui/canvas-renderer";
@@ -63,9 +65,8 @@ export function RaceDirectorPanel({
     const running = S.cars.filter((c) => !c.retired && !c.fin);
     if (!running.length) return;
     const target = running[Math.floor(running.length * 0.7)] ?? running[0];
-    target.retired = true;
-    target.dnfLap = Math.floor(target.p);
-    emitSim();
+    // Mesmo caminho do DNF manual (flag `retired` do motor).
+    setDnf(target, true);
     draw();
   };
 
@@ -113,9 +114,9 @@ export function RaceDirectorPanel({
    *  de chegada, se finalizado); treino por melhor volta. */
   const leaderGap = ((): string => {
     if (!car || !leader) return "—";
+    if (car.retired) return "—";
     if (pos === 1) return "Líder";
     if (isRace) {
-      if (car.retired) return "—";
       if (car.fin && leader.fin)
         return fmtGap((car.finishTime ?? 0) - (leader.finishTime ?? 0));
       if (leader.retired) return "—";
@@ -135,6 +136,20 @@ export function RaceDirectorPanel({
     if (!car) return;
     car.tyre = v as Tyre;
     emitSim();
+  };
+  /** Desgaste do pneu em uso (0–100%): vale no ritmo das próximas
+   *  voltas pela lógica de pneus existente; os tempos registrados não
+   *  são tocados. */
+  const changeWear = (v: string) => {
+    if (!car) return;
+    setTyreWear(car, Number(v) || 0);
+    emitSim();
+  };
+  /** Marcar/desmarcar o abandono (DNF) do piloto selecionado. */
+  const toggleDnf = () => {
+    if (!car) return;
+    setDnf(car, !car.retired);
+    draw();
   };
   const changePace = (v: string) => {
     if (!car) return;
@@ -249,7 +264,9 @@ export function RaceDirectorPanel({
             style={{ "--team": car.col } as CSSProperties}
           >
             <div className="driver-head">
-              <span className="driver-pos">P{pos}</span>
+              <span className="driver-pos">
+                {car.retired ? "DNF" : `P${pos}`}
+              </span>
               {car.logo ? (
                 <TeamAvatar
                   logo={car.logo}
@@ -323,7 +340,21 @@ export function RaceDirectorPanel({
                     <option value="W">Chuva pesada (W)</option>
                   </select>
                   <span className="driver-field-note">
-                    {Math.round(car.wear * 100)}% de desgaste
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={Math.round(car.wear * 100)}
+                      disabled={car.retired || car.fin}
+                      onChange={(e) => changeWear(e.target.value)}
+                      aria-label="Desgaste do pneu em porcentagem"
+                      title={
+                        car.retired || car.fin
+                          ? "Desgaste congelado: piloto fora da disputa"
+                          : "Editar o desgaste do pneu (0–100%)"
+                      }
+                    />{" "}
+                    % de desgaste
                   </span>
                   <span className="driver-wear">
                     <i style={{ width: `${Math.round(car.wear * 100)}%` }} />
@@ -376,6 +407,20 @@ export function RaceDirectorPanel({
                 usa telemetria real.
               </small>
             </div>
+            <button
+              type="button"
+              className={`dnf-btn${car.retired ? " undo" : ""}`}
+              onClick={toggleDnf}
+              title={
+                car.retired
+                  ? "Reintegrar o piloto à sessão (na corrida retoma do ponto onde parou; no treino volta aos boxes)"
+                  : "Marcar o piloto como abandono (DNF): sai da classificação ativa e para de correr"
+              }
+            >
+              {car.retired
+                ? "↩ Remover abandono (DNF)"
+                : "🏁 Marcar abandono (DNF)"}
+            </button>
             {isRace && car.fin && car.finishTime != null && (
               <p className="driver-extra">
                 Chegada: {fmtTime(car.finishTime)}
@@ -383,16 +428,22 @@ export function RaceDirectorPanel({
             )}
             {!isRace && car.pr && (
               <p className="driver-extra">
-                {car.pr.pit === "in" ? "Nos boxes" : PIT_LABEL[car.pr.pit]} ·
-                stint {car.pr.stint + 1} de {car.pr.stints.length}
-                {car.pr.stints[car.pr.stint]
-                  ? ` · ${GOAL_LABEL[car.pr.stints[car.pr.stint].goal] ?? car.pr.stints[car.pr.stint].goal}`
-                  : ""}
-                {" · "}
-                {car.pr.flyingLaps} volta{car.pr.flyingLaps === 1 ? "" : "s"}{" "}
-                rápida{car.pr.flyingLaps === 1 ? "" : "s"} ·{" "}
-                {car.pr.lapsLeft} restante{car.pr.lapsLeft === 1 ? "" : "s"}{" "}
-                no stint
+                {car.retired ? (
+                  "Abandonou · tempos registrados preservados"
+                ) : (
+                  <>
+                    {car.pr.pit === "in" ? "Nos boxes" : PIT_LABEL[car.pr.pit]} ·
+                    stint {car.pr.stint + 1} de {car.pr.stints.length}
+                    {car.pr.stints[car.pr.stint]
+                      ? ` · ${GOAL_LABEL[car.pr.stints[car.pr.stint].goal] ?? car.pr.stints[car.pr.stint].goal}`
+                      : ""}
+                    {" · "}
+                    {car.pr.flyingLaps} volta{car.pr.flyingLaps === 1 ? "" : "s"}{" "}
+                    rápida{car.pr.flyingLaps === 1 ? "" : "s"} ·{" "}
+                    {car.pr.lapsLeft} restante{car.pr.lapsLeft === 1 ? "" : "s"}{" "}
+                    no stint
+                  </>
+                )}
               </p>
             )}
           </div>

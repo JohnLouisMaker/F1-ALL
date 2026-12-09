@@ -1,7 +1,6 @@
 // Desenho da pista no canvas: traçado, setores, carros, nomes e largada.
 // Imperativo (fora do React): o loop da simulação chama draw() a cada frame.
 // O canvas é ligado pelo componente TrackCanvas via bindCanvas().
-import { SES_META } from "../data/teams";
 import { S, clamp } from "../simulation/engine";
 import { isCarOnTrack } from "../simulation/positions";
 import type { Car } from "../types";
@@ -407,7 +406,6 @@ export function draw(): void {
   const cTrack = cssv.getPropertyValue("--track").trim();
   const cEdge = cssv.getPropertyValue("--edge").trim();
   const cTxt = cssv.getPropertyValue("--tx").trim();
-  const cAc = cssv.getPropertyValue("--ac").trim();
   const cMu = cssv.getPropertyValue("--mu").trim();
 
   const lw = clamp(W / 78, 9, 18);
@@ -619,12 +617,6 @@ export function draw(): void {
     }
   }
 
-  // marca d'água da sessão
-  ctx.font = "800 11px ui-monospace,monospace";
-  ctx.fillStyle = cAc;
-  ctx.globalAlpha = 0.5;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "bottom";
-  ctx.fillText(SES_META[S.session].badge, W - 12, H - 12);
-  ctx.globalAlpha = 1;
+  // (sem marca d'água de texto: o selo da sessão já aparece no overlay
+  // React acima do canvas — desenhar aqui duplicava a informação.)
 }
