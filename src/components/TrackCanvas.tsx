@@ -2,8 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { SES_META } from "../data/teams";
 import { useSimTick } from "../hooks/useSimTick";
 import { fastestLapText } from "../simulation/derived";
-import { S, mins } from "../simulation/engine";
-import { dragCarToTrackFraction } from "../simulation/positions";
+import { S, clamp, mins, order } from "../simulation/engine";
+import {
+  carKey,
+  dragCarToTrackFraction,
+  isCarOnTrack,
+  moveCarToPosition,
+  moveCarToTrackRank,
+  trackRank,
+} from "../simulation/positions";
 import { emitSim } from "../simulation/simBus";
 import type { Car } from "../types";
 import {
@@ -14,29 +21,108 @@ import {
   panBy,
   resizeCanvas,
   resetView,
-  setZoom,
+  setZoomSmooth,
   subscribeView,
   uiFlags,
   zoomBy,
+  zoomBySmooth,
 } from "../ui/canvas-renderer";
 import { WeatherBadge } from "./WeatherBadge";
 
 interface TrackCanvasProps {
   cleanMode: boolean;
   onToggleClean: () => void;
+  /** Modo de edição do mapa (pausa a simulação): selecionar carro e
+   *  informar a posição digitada. */
+  mapEdit: boolean;
+  onToggleMapEdit: () => void;
 }
 
 /** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
  * imperativo (canvas-renderer); os selos são React e atualizam a cada tick.
- * A pista aceita roda do mouse para zoom e arrastar para mover. */
-export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
+ * A pista aceita roda do mouse para zoom (suave) e arrastar para mover. */
+export function TrackCanvas({
+  cleanMode,
+  onToggleClean,
+  mapEdit,
+  onToggleMapEdit,
+}: TrackCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoomPct, setZoomPct] = useState(100);
   const [moved, setMoved] = useState(false);
   // Instante do fim do último arrastar de carro: dois arrastes rápidos
   // não podem ser confundidos com duplo clique (que reseta a vista).
   const carDragEndedAtRef = useRef(0);
+  // Espelho do modo de edição para os handlers de gesto (efeito sem deps).
+  const mapEditRef = useRef(mapEdit);
+  mapEditRef.current = mapEdit;
+  // Carro selecionado no modo de edição do mapa (chave "ti-di").
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Posições digitadas na faixa de edição (sincronizadas ao selecionar).
+  const [trackPos, setTrackPos] = useState("");
+  const [classPos, setClassPos] = useState("");
   useSimTick();
+
+  const selectedCar = selectedKey
+    ? (S.cars.find((c) => `${c.ti}-${c.di}` === selectedKey) ?? null)
+    : null;
+  const selectable = selectedCar != null && isCarOnTrack(selectedCar);
+
+  // Anel de destaque do carro selecionado (desenho imperativo).
+  useEffect(() => {
+    uiFlags.selectedKey = selectedKey;
+    draw();
+  }, [selectedKey]);
+
+  // Sair do modo de edição limpa a seleção.
+  useEffect(() => {
+    if (!mapEdit) setSelectedKey(null);
+  }, [mapEdit]);
+
+  // Ao selecionar, os campos já vêm com os ranks atuais do carro.
+  useEffect(() => {
+    const car = selectedKey
+      ? (S.cars.find((c) => `${c.ti}-${c.di}` === selectedKey) ?? null)
+      : null;
+    if (car && isCarOnTrack(car)) {
+      setTrackPos(String(trackRank(car)));
+      setClassPos(
+        String(order().findIndex((c) => c === car) + 1),
+      );
+    } else {
+      setTrackPos("");
+      setClassPos("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey]);
+
+  /** Aplica as posições digitadas (Enter ou botão Aplicar). Campo vazio
+   *  ou inválido é ignorado; o outro campo continua valendo. */
+  const applyPositions = () => {
+    if (!selectedCar || !selectable) return;
+    const n = S.cars.length;
+    const tp = parseInt(trackPos, 10);
+    if (!Number.isNaN(tp)) {
+      // Posição física na pista: na corrida é a própria classificação;
+      // no treino move só o p (a classificação não muda).
+      moveCarToTrackRank(selectedCar, clamp(tp, 1, n));
+    }
+    if (S.type === "practice") {
+      const cp = parseInt(classPos, 10);
+      if (!Number.isNaN(cp)) {
+        // Posição na classificação: só a ordem exibida (o p não muda).
+        moveCarToPosition(selectedCar, clamp(cp, 1, n));
+      }
+    }
+    draw();
+    emitSim();
+    setTrackPos(String(trackRank(selectedCar)));
+    if (S.type === "practice") {
+      setClassPos(
+        String(order().findIndex((c) => c === selectedCar) + 1),
+      );
+    }
+  };
 
   useEffect(() => {
     const el = ref.current;
@@ -87,14 +173,17 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      // Durante o arrastar de um carro, a roda não muda o zoom.
+      if (dragCar) return;
       const p = local(e);
-      zoomBy(Math.exp(-e.deltaY * 0.0016), p);
+      zoomBySmooth(Math.exp(-e.deltaY * 0.0016), p);
     };
 
     const pointers = new Map<number, { x: number; y: number }>();
     let prevDist = 0;
     let prevMid = { x: 0, y: 0 };
     let dragCar: Car | null = null;
+    let downPos: { x: number; y: number } | null = null;
 
     const endCarDrag = () => {
       if (!dragCar) return;
@@ -108,19 +197,26 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
-      if (pointers.size === 1 && carDraggable()) {
-        const p = pointers.get(e.pointerId)!;
-        const hit = hitCar(p.x, p.y);
-        if (hit) {
-          dragCar = hit;
-          el.classList.add("dragging-car");
-          el.classList.add("dragging");
-          el.style.cursor = "grabbing";
-          return;
+      if (pointers.size === 1) {
+        downPos = pointers.get(e.pointerId)!;
+        if (carDraggable()) {
+          const p = pointers.get(e.pointerId)!;
+          const hit = hitCar(p.x, p.y);
+          if (hit) {
+            dragCar = hit;
+            // No modo de edição do mapa, clicar na bolinha seleciona
+            // o carro (além de começar o arrastar).
+            if (mapEditRef.current) setSelectedKey(carKey(hit));
+            el.classList.add("dragging-car");
+            el.classList.add("dragging");
+            el.style.cursor = "grabbing";
+            return;
+          }
         }
       }
       if (pointers.size === 2) {
         // Pinch cancela o arrastar de carro e vira zoom.
+        downPos = null;
         endCarDrag();
         const [a, b] = [...pointers.values()];
         prevDist = Math.hypot(a.x - b.x, a.y - b.y);
@@ -165,9 +261,22 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     };
 
     const onUp = (e: PointerEvent) => {
+      const wasDraggingCar = dragCar != null;
+      const p = local(e);
       pointers.delete(e.pointerId);
       if (pointers.size < 2) prevDist = 0;
       if (pointers.size === 0) {
+        // Toque sem arrastar numa área vazia, no modo de edição do
+        // mapa: desseleciona o carro.
+        if (
+          mapEditRef.current &&
+          !wasDraggingCar &&
+          downPos &&
+          Math.hypot(p.x - downPos.x, p.y - downPos.y) < 5
+        ) {
+          setSelectedKey(null);
+        }
+        downPos = null;
         endCarDrag();
         el.classList.remove("dragging");
       }
@@ -218,6 +327,63 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
           <span id="clockLbl">decorrido</span>
         </div>
       </div>
+      {mapEdit && (
+        <div className="map-edit-strip">
+          <span className="mes-car">
+            {selectedCar && selectable
+              ? `${selectedCar.code} · ${selectedCar.team}`
+              : "Selecione um carro na pista"}
+          </span>
+          <label title="Posição na pista">
+            Pista
+            <input
+              type="number"
+              min={1}
+              max={22}
+              value={trackPos}
+              disabled={!selectable}
+              onChange={(e) => setTrackPos(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") applyPositions();
+              }}
+              aria-label="Posição na pista"
+            />
+          </label>
+          {S.type === "practice" && (
+            <label title="Posição na classificação">
+              Classif.
+              <input
+                type="number"
+                min={1}
+                max={22}
+                value={classPos}
+                disabled={!selectable}
+                onChange={(e) => setClassPos(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applyPositions();
+                }}
+                aria-label="Posição na classificação"
+              />
+            </label>
+          )}
+          <button
+            type="button"
+            onClick={applyPositions}
+            disabled={!selectable}
+            title="Aplicar as posições digitadas"
+          >
+            Aplicar
+          </button>
+          <button
+            type="button"
+            className="mes-done"
+            onClick={onToggleMapEdit}
+            title="Sair do modo de edição do mapa"
+          >
+            ✓ Concluir
+          </button>
+        </div>
+      )}
       <div className="track-options">
         <div className="opt-group">
           <button
@@ -246,7 +412,7 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
             type="button"
             aria-label="Diminuir zoom"
             title="Diminuir zoom"
-            onClick={() => zoomBy(1 / 1.25)}
+            onClick={() => zoomBySmooth(1 / 1.25)}
           >
             −
           </button>
@@ -256,13 +422,13 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
             min="25"
             max="800"
             value={zoomPct}
-            onChange={(e) => setZoom(+e.target.value / 100)}
+            onChange={(e) => setZoomSmooth(+e.target.value / 100)}
           />
           <button
             type="button"
             aria-label="Aumentar zoom"
             title="Aumentar zoom"
-            onClick={() => zoomBy(1.25)}
+            onClick={() => zoomBySmooth(1.25)}
           >
             ＋
           </button>
@@ -277,6 +443,22 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
             ⟲
           </button>
         </div>
+        {(S.type === "practice" || S.type === "race") && (
+          <div className="opt-group">
+            <button
+              type="button"
+              className={mapEdit ? "active" : ""}
+              title={
+                mapEdit
+                  ? "Sair do modo de edição do mapa (a sessão retoma se estava rodando)"
+                  : "Editar no mapa: pausa a sessão para mover os carros"
+              }
+              onClick={onToggleMapEdit}
+            >
+              ✎ Editar
+            </button>
+          </div>
+        )}
         <div className="opt-group">
           <button
             type="button"
@@ -289,7 +471,17 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
         </div>
       </div>
       <div className="view-hint">
-        <span>🖱 arraste para mover · roda para zoom · arraste uma bolinha para mover o carro · F: só pista</span>
+        {mapEdit ? (
+          <span>
+            ✎ edição no mapa: simulação pausada · clique numa bolinha para
+            selecionar · arraste para mover
+          </span>
+        ) : (
+          <span>
+            🖱 arraste para mover · roda para zoom · arraste uma bolinha para
+            mover o carro · F: só pista
+          </span>
+        )}
       </div>
       {cleanMode && (
         <button
@@ -312,4 +504,3 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     </div>
   );
 }
-

@@ -24,6 +24,28 @@ export function movableCars(): Car[] {
   return [...S.cars];
 }
 
+/** Carro desenhado na pista (selecionável/arrastável): sem abandonados,
+ *  finalizados nem carros nos boxes no treino. */
+export function isCarOnTrack(c: Car): boolean {
+  if (c.retired || c.fin) return false;
+  if (S.type === "practice" && c.pr?.pit === "in") return false;
+  if (c.p < 0 && S.type !== "race") return false;
+  return true;
+}
+
+/** Carros fisicamente na pista, por progresso (decrescente). */
+function onTrackCars(): Car[] {
+  return S.cars.filter(isCarOnTrack).sort((a, b) => b.p - a.p);
+}
+
+/** Rank do carro por progresso na pista (1 = mais à frente), entre os
+ *  carros na pista. Fora da pista, devolve a posição depois do último. */
+export function trackRank(car: Car): number {
+  const list = onTrackCars();
+  const idx = list.indexOf(car);
+  return idx < 0 ? list.length + 1 : idx + 1;
+}
+
 /** A ordem manual está ativa? (só existe em sessões não-corrida.) */
 export function hasManualOrder(): boolean {
   return !!S.manualOrder && S.manualOrder.length > 0;
@@ -110,17 +132,21 @@ export function swapCars(a: Car, b: Car): void {
   }
 }
 
-/** Corrida: insere o carro na posição desejada ajustando p/floor. */
-function moveCarToPositionRace(car: Car, targetPos: number): void {
-  const running = S.cars
-    .filter((c) => !c.retired && !c.fin)
-    .sort((a, b) => b.p - a.p);
-  const idx = running.indexOf(car);
+/** Coloca o carro logo à frente do carro que ocupa o rank N por p
+ *  (físico, na pista). `cars` já vem ordenado por p (decrescente) e
+ *  inclui o carro. `maxP` (só corrida) trava para nunca cruzar a
+ *  chegada por teletransporte. Não toca na classificação exibida. */
+function placeAtTrackRank(
+  cars: Car[],
+  car: Car,
+  targetPos: number,
+  maxP?: number,
+): void {
+  const idx = cars.indexOf(car);
   if (idx < 0) return;
-  const n = running.length;
-  const pos = clamp(Math.round(targetPos), 1, n);
+  const pos = clamp(Math.round(targetPos), 1, cars.length);
   if (pos - 1 === idx) return; // já está na posição
-  const others = running.filter((c) => c !== car);
+  const others = cars.filter((c) => c !== car);
   const insertAt = pos - 1;
   let newP: number;
   if (insertAt <= 0) {
@@ -133,13 +159,36 @@ function moveCarToPositionRace(car: Car, targetPos: number): void {
     // No meio: logo à frente do carro que vai ficar atrás dele.
     newP = others[insertAt].p + EPS;
   }
-  // Nunca cruzar a linha de chegada por teletransporte: quem está a
-  // menos de um épsilon da chegada termina a volta no próximo tick.
-  newP = Math.min(newP, S.laps - 0.001);
+  // Fora da corrida não há linha de chegada a cruzar, mas o progresso
+  // nunca pode ficar negativo (o carro sumiria do desenho da pista).
+  if (S.type !== "race") newP = Math.max(0, newP);
+  if (maxP != null) newP = Math.min(newP, maxP);
   car.p = newP;
   // floor acompanha p: nenhuma volta é registrada nem pulada pelo salto —
   // a próxima volta só conta quando o carro cruzar a linha andando.
   car.floor = Math.floor(newP);
+}
+
+/** Corrida: insere o carro na posição desejada ajustando p/floor. */
+function moveCarToPositionRace(car: Car, targetPos: number): void {
+  const running = S.cars
+    .filter((c) => !c.retired && !c.fin)
+    .sort((a, b) => b.p - a.p);
+  // Nunca cruzar a linha de chegada por teletransporte: quem está a
+  // menos de um épsilon da chegada termina a volta no próximo tick.
+  placeAtTrackRank(running, car, targetPos, S.laps - 0.001);
+}
+
+/** Posição física na pista (rank por p), sem tocar na classificação.
+ *  Na corrida, posição na pista e classificação são a mesma coisa,
+ *  então delega para moveCarToPosition. No treino, move só o p — a
+ *  ordem exibida (manualOrder) não muda. */
+export function moveCarToTrackRank(car: Car, targetPos: number): void {
+  if (S.type === "race") {
+    moveCarToPosition(car, targetPos);
+    return;
+  }
+  placeAtTrackRank(onTrackCars(), car, targetPos);
 }
 
 /** Treino: reordena a lista de exibição (os tempos não são tocados). */

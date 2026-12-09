@@ -3,10 +3,18 @@
 // O canvas é ligado pelo componente TrackCanvas via bindCanvas().
 import { SES_META } from "../data/teams";
 import { S, clamp } from "../simulation/engine";
+import { isCarOnTrack } from "../simulation/positions";
 import type { Car } from "../types";
 
 // Opções de desenho, controladas pelos checkboxes de "nomes" e "setores".
-export const uiFlags = { showNames: true, showSectors: true, zoom: 1 };
+// selectedKey é a chave ("ti-di") do carro selecionado no modo de edição
+// do mapa, para desenhar o anel de destaque ao redor da bolinha.
+export const uiFlags = {
+  showNames: true,
+  showSectors: true,
+  zoom: 1,
+  selectedKey: null as string | null,
+};
 
 export const MIN_ZOOM = 0.25;
 export const MAX_ZOOM = 8;
@@ -103,6 +111,8 @@ export function fitTrack(): void {
 /** Aplica zoom mantendo fixo o ponto `anchor` (px do canvas), se houver. */
 export function setZoom(next: number, anchor?: { x: number; y: number }): void {
   const zNext = clamp(next, MIN_ZOOM, MAX_ZOOM);
+  stopZoomAnim();
+  zoomTarget = zNext;
   if (Math.abs(zNext - uiFlags.zoom) < 0.0001) return;
   const zOld = uiFlags.zoom;
   const ax = anchor?.x ?? S.W / 2;
@@ -125,6 +135,119 @@ export function zoomBy(factor: number, anchor?: { x: number; y: number }): void 
   setZoom(uiFlags.zoom * factor, anchor);
 }
 
+// --- Zoom suave (progressivo) ---
+// O zoom pedido (alvo) e a animação que interpola o zoom atual até ele,
+// mantendo fixo o ponto de ancoragem. Roda do mouse, botões e slider usam
+// o caminho suave; pinch e reset continuam instantâneos (manipulação
+// direta) e cancelam qualquer animação em curso.
+let zoomTarget = 1;
+let zoomAnim: {
+  raf: number;
+  anchor: { x: number; y: number };
+  tx: number;
+  ty: number;
+  last: number;
+} | null = null;
+
+function stopZoomAnim(): void {
+  if (zoomAnim) {
+    cancelAnimationFrame(zoomAnim.raf);
+    zoomAnim = null;
+  }
+}
+
+/** Aplica um zoom mantendo fixo o ponto do traçado (tx, ty) na posição
+ *  de tela (ax, ay). Mesma matemática do setZoom, sem tocar no alvo. */
+function applyZoomAt(
+  z: number,
+  tx: number,
+  ty: number,
+  ax: number,
+  ay: number,
+): void {
+  const b = baseMap();
+  const cx = S.W / 2;
+  const cy = S.H / 2;
+  uiFlags.zoom = z;
+  view.panX = ax - tx * b.sx * z - cx - (b.ox - cx) * z;
+  view.panY = ay - ty * b.sy * z - cy - (b.oy - cy) * z;
+  clampPan();
+  draw();
+  notifyView();
+}
+
+function zoomAnimFrame(now: number): void {
+  if (!zoomAnim) return;
+  const dt = Math.min(50, now - zoomAnim.last);
+  zoomAnim.last = now;
+  const cur = uiFlags.zoom;
+  // Constante de tempo ~90 ms: suave sem parecer lento.
+  const k = 1 - Math.exp(-dt / 90);
+  const next = cur + (zoomTarget - cur) * k;
+  const { anchor, tx, ty } = zoomAnim;
+  if (Math.abs(zoomTarget - next) < 0.0015) {
+    const target = zoomTarget;
+    zoomAnim = null;
+    applyZoomAt(target, tx, ty, anchor.x, anchor.y);
+    return;
+  }
+  applyZoomAt(next, tx, ty, anchor.x, anchor.y);
+  zoomAnim.raf = requestAnimationFrame(zoomAnimFrame);
+}
+
+/** Pede um zoom alvo (suave): o zoom atual interpola até ele, com o
+ *  ponto `anchor` fixo na tela. Pedidos novos acumulam sobre o alvo
+ *  atual (não sobre o zoom instantâneo), então rolar a roda várias
+ *  vezes seguidas empilha o zoom de forma progressiva. */
+export function requestZoom(
+  next: number,
+  anchor?: { x: number; y: number },
+): void {
+  const target = clamp(next, MIN_ZOOM, MAX_ZOOM);
+  const ax = anchor?.x ?? S.W / 2;
+  const ay = anchor?.y ?? S.H / 2;
+  const old = computeMap(uiFlags.zoom, view.panX, view.panY);
+  const tx = (ax - old.ox) / old.sx;
+  const ty = (ay - old.oy) / old.sy;
+  zoomTarget = target;
+  if (Math.abs(target - uiFlags.zoom) < 0.0005) {
+    stopZoomAnim();
+    setZoom(target, anchor);
+    return;
+  }
+  if (!zoomAnim) {
+    zoomAnim = {
+      raf: 0,
+      anchor: { x: ax, y: ay },
+      tx,
+      ty,
+      last: performance.now(),
+    };
+    zoomAnim.raf = requestAnimationFrame(zoomAnimFrame);
+  } else {
+    // Novo pedido no meio da animação: reancora no cursor atual.
+    zoomAnim.anchor = { x: ax, y: ay };
+    zoomAnim.tx = tx;
+    zoomAnim.ty = ty;
+  }
+}
+
+/** Zoom suave relativo ao alvo atual (roda do mouse, botões). */
+export function zoomBySmooth(
+  factor: number,
+  anchor?: { x: number; y: number },
+): void {
+  requestZoom(zoomTarget * factor, anchor);
+}
+
+/** Zoom suave absoluto (slider). */
+export function setZoomSmooth(
+  next: number,
+  anchor?: { x: number; y: number },
+): void {
+  requestZoom(next, anchor);
+}
+
 /** Move a pista em px de tela (usado pelo arrastar do mouse/dedo). */
 export function panBy(dx: number, dy: number): void {
   view.panX += dx;
@@ -136,6 +259,8 @@ export function panBy(dx: number, dy: number): void {
 
 /** Volta ao enquadramento original: zoom 100% e pista centralizada. */
 export function resetView(): void {
+  stopZoomAnim();
+  zoomTarget = 1;
   uiFlags.zoom = 1;
   view.panX = 0;
   view.panY = 0;
@@ -208,6 +333,15 @@ export function nearestFraction(x: number, y: number): number {
   return bestF;
 }
 
+/** Raio da bolinha em px de tela: fixo na largura do canvas, com um
+ *  leve ganho com o zoom (teto 1,5x) para continuar selecionável
+ *  mesmo ampliado. Usado pelo desenho e pelo acerto do clique. */
+export function carRadius(): number {
+  const lw = clamp(S.W / 78, 9, 18);
+  const base = clamp(lw * 0.52, 4.5, 8.5);
+  return base * clamp(Math.sqrt(uiFlags.zoom), 0.85, 1.5);
+}
+
 /** Carro desenhado mais próximo de (x, y) em px de tela (dentro do raio
  *  da bolinha + folga), ou null. Mesmos filtros do desenho: sem
  *  abandonados, finalizados nem carros nos boxes no treino. */
@@ -215,15 +349,11 @@ export function hitCar(x: number, y: number): Car | null {
   const W = S.W;
   const H = S.H;
   if (!W) return null;
-  const lw = clamp(W / 78, 9, 18);
-  const r = clamp(lw * 0.52, 4.5, 8.5);
-  const tol = r + 6;
+  const tol = carRadius() + 6;
   let best: Car | null = null;
   let bestD = Infinity;
   for (const c of S.cars) {
-    if (c.retired || c.fin) continue;
-    if (S.type === "practice" && c.pr?.pit === "in") continue;
-    if (c.p < 0 && S.type !== "race") continue;
+    if (!isCarOnTrack(c)) continue;
     let f = c.p;
     if (f < 0) f = f - Math.floor(f);
     const p = ptAt(f);
@@ -362,7 +492,7 @@ export function draw(): void {
 
   // carros
   const showNames = uiFlags.showNames;
-  const r = clamp(lw * 0.52, 4.5, 8.5);
+  const r = carRadius();
   const center: [number, number] = [W / 2, H / 2];
   const labelRects: number[][] = [];
   // carros que já terminaram ficam estacionados lado a lado na linha de chegada
@@ -419,6 +549,17 @@ export function draw(): void {
       ctx.arc(x, y, r + 4.5, 0, 7);
       ctx.strokeStyle = c.col;
       ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    // Carro selecionado no modo de edição do mapa: anel branco ao redor
+    // da bolinha (por cima de qualquer outro anel).
+    if (uiFlags.selectedKey === `${c.ti}-${c.di}`) {
+      ctx.beginPath();
+      ctx.arc(x, y, r + 6, 0, 7);
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.95;
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.globalAlpha = 1;

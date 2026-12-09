@@ -32,6 +32,7 @@ import { draw } from "./ui/canvas-renderer";
 interface Actions {
   togglePlay?: () => void;
   resetSession?: () => void;
+  toggleMapEdit?: () => void;
   nextTrack?: () => void;
   prevTrack?: () => void;
   selectSession?: (s: SessionName) => void;
@@ -56,11 +57,41 @@ export default function App() {
   // Modo de edição da torre: arrastar as linhas para mudar a posição
   // dos pilotos (treino livre e corrida).
   const [editMode, setEditMode] = useState(false);
+  // Modo de edição do mapa: pausa a simulação e permite selecionar um
+  // carro na pista e digitar a posição. Guarda se a sessão rodava ao
+  // entrar, para restaurar ao sair.
+  const [mapEdit, setMapEdit] = useState(false);
+  const mapEditWasRunningRef = useRef(false);
+  const mapEditRef = useRef(false);
+  mapEditRef.current = mapEdit;
+
+  // Saída simples do modo de edição do mapa (reset/troca de
+  // pista/sessão: a edição não sobrevive à mudança de contexto).
+  const exitMapEdit = () => setMapEdit(false);
+
+  /** Liga/desliga o modo de edição do mapa. Ao entrar, guarda se a
+   *  sessão estava rodando e pausa. Ao sair, restaura o estado
+   *  anterior (rodava → retoma; já pausada → continua pausada). */
+  const toggleMapEdit = () => {
+    if (mapEdit) {
+      setMapEdit(false);
+      if (mapEditWasRunningRef.current) {
+        S.running = true;
+        emitSim();
+      }
+      return;
+    }
+    mapEditWasRunningRef.current = S.running;
+    S.running = false;
+    setMapEdit(true);
+    emitSim();
+  };
 
   const practiceCfgFor = (s: SessionName): PracticeConfig | undefined =>
     s === "TL1" || s === "TL2" || s === "TL3" ? practiceConfigs[s] : undefined;
 
   const resetSession = (cfgOverride?: PracticeConfig) => {
+    exitMapEdit();
     reset(cfgOverride ?? practiceCfgFor(S.session));
     S.speed = store.get("speed", 20);
     emitSim();
@@ -116,6 +147,12 @@ export default function App() {
   };
 
   const togglePlay = () => {
+    // No modo de edição do mapa, o play apenas sai do modo (e restaura
+    // o estado anterior, via toggleMapEdit) — a sim não roda aqui.
+    if (mapEdit) {
+      toggleMapEdit();
+      return;
+    }
     if (S.ended) {
       resetSession();
       return;
@@ -126,6 +163,8 @@ export default function App() {
   };
 
   const simulateAll = () => {
+    // Com o modo de edição do mapa ativo a sim fica pausada.
+    if (mapEdit) return;
     if (S.ended) resetSession();
     let guard = 0;
     while (!S.ended && guard++ < 400000) step(0.25);
@@ -155,6 +194,7 @@ export default function App() {
     nextTrack,
     prevTrack,
     selectSession,
+    toggleMapEdit,
   };
 
   // Init + loop de simulação (igual ao controller da versão anterior).
@@ -218,6 +258,7 @@ export default function App() {
       else if (e.key === "f" || e.key === "F") setClean((c) => !c);
       else if (e.key === "Escape") {
         if (configOpenRef.current) setConfigOpen(false);
+        else if (mapEditRef.current) api.toggleMapEdit?.();
         else setClean(false);
       } else if (e.key === "ArrowRight") api.nextTrack?.();
       else if (e.key === "ArrowLeft") api.prevTrack?.();
@@ -342,6 +383,7 @@ export default function App() {
                   onSimulateAll={simulateAll}
                   onSpeed={changeSpeed}
                   onOpenPracticeConfig={() => setConfigOpen(true)}
+                  mapEdit={mapEdit}
                 />
               </div>
             )}
@@ -364,6 +406,8 @@ export default function App() {
               <TrackCanvas
                 cleanMode={clean}
                 onToggleClean={() => setClean((c) => !c)}
+                mapEdit={mapEdit}
+                onToggleMapEdit={toggleMapEdit}
               />
             </div>
             {!clean && (

@@ -83,6 +83,22 @@ npm run preview
   nos boxes não aparecem na pista para arrastar. O cabeçalho **Dif.**
   da torre é clicável e alterna entre diferença para o líder e
   diferença para o piloto imediatamente à frente.
+- **Editar no mapa (com pausa e posição digitada)**: o botão
+  **✎ Editar** na barra de opções da pista (em TL1/TL2/TL3 e nas
+  corridas) liga o modo de edição do mapa — a simulação pausa na hora
+  e só retoma quando sair (o botão **✓ Concluir** na faixa, o botão
+  **✎ Editar** de novo ou `Esc`); se a sessão já estava pausada, ela
+  continua pausada. Enquanto ativo, o play sai do modo em vez de
+  rodar e o **Simular tudo** fica desabilitado. Clicar numa bolinha
+  seleciona o carro (anel branco ao redor) e uma faixa dentro da área
+  do mapa mostra o carro selecionado e os campos de posição: **Pista**
+  (1–22) e, só no treino, **Classif.** (1–22) — no treino, posição na
+  pista e classificação são coisas separadas (mover na pista muda só o
+  `p`; a classificação muda só a ordem exibida); na corrida há só o
+  campo de pista, porque lá as duas são a mesma coisa. Aplicar é
+  imediato (`Enter` ou botão **Aplicar**), sem reiniciar. Clicar numa
+  área vazia desseleciona; arrastar a bolinha continua movendo o carro
+  como antes.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -104,7 +120,11 @@ npm run preview
   logos ficam salvos no navegador; os presets não mexem neles.
 - **Zoom livre na pista**: roda do mouse dá zoom ancorado no cursor
   (0,25x a 8x), arrastar com o mouse ou o dedo move a pista, pinça no
-  toque dá zoom e duplo clique volta ao enquadramento. A barra flutuante
+  toque dá zoom e duplo clique volta ao enquadramento. O zoom é suave:
+  roda, botões e slider animam em direção ao zoom pedido (a pinça e o
+  reset continuam instantâneos). As bolinhas crescem levemente com o
+  zoom (teto de 1,5x) para continuar selecionáveis mesmo ampliado, e a
+  roda do mouse não muda o zoom enquanto você arrasta um carro. A barra flutuante
   no rodapé da pista tem botões +/−, slider com a porcentagem, reset (⟲)
   e os atalhos de nomes/setores. Qualquer ponto da pista pode ser trazido
   ao centro da tela.
@@ -216,6 +236,24 @@ f1-race-control/
    gap coerente — ele continua correndo normalmente e pode ser
    ultrapassado depois. Arraste uma bolinha na pista e a torre reflete
    a mudança na hora. Abandonados e finalizados não são arrastáveis.
+6. Clique em **✎ Editar** na barra de opções da pista (ao lado de
+   "Só pista"): a sessão pausa na hora e aparece a faixa de edição no
+   topo do mapa. Clique numa bolinha para selecionar o carro (anel
+   branco), digite `3` no campo **Pista** e aperte `Enter` — o carro
+   vai para P3 na hora. Clique em **✓ Concluir**: se a sessão estava
+   rodando, ela retoma; se já estava pausada, continua pausada.
+7. No treino (tecla `1`), entre no modo de edição do mapa e selecione
+   um carro: aparecem os dois campos. Digite `1` em **Classif.** e
+   aplique — a torre reordena, mas a bolinha não muda de lugar na
+   pista (a classificação é só a ordem exibida). Digite `20` em
+   **Pista** e aplique — agora a bolinha muda de lugar, mas a ordem
+   da torre continua a mesma.
+8. Com o modo de edição do mapa ativo, clique no play e no **Simular
+   tudo**: o play sai do modo de edição e o botão de simular fica
+   desabilitado — a sessão não avança enquanto o modo está ativo.
+9. Dê zoom com a roda do mouse: o zoom desliza até o valor pedido sem
+   pular. Arraste um carro com o zoom em 400% e rode a roda do mouse
+   no meio do arraste: o zoom não muda.
 
 ## Preferências salvas
 

@@ -16,6 +16,9 @@ interface ControlsProps {
   onSimulateAll: () => void;
   onSpeed: (v: number) => void;
   onOpenPracticeConfig: () => void;
+  /** Modo de edição do mapa ativo: a sim está pausada e "Simular tudo"
+   *  não pode avançar. */
+  mapEdit?: boolean;
 }
 
 /** Barra de pista/sessão + botões de play, velocidade e opções de desenho. */
@@ -78,8 +81,13 @@ export function Controls(props: ControlsProps) {
         <button
           className="btn soft"
           id="ff"
-          title="Simular a sessão inteira de uma vez"
+          title={
+            props.mapEdit
+              ? "Saia do modo de edição do mapa para simular a sessão"
+              : "Simular a sessão inteira de uma vez"
+          }
           onClick={props.onSimulateAll}
+          disabled={props.mapEdit}
         >
           ⏭ Simular tudo
         </button>
