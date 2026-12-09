@@ -31,9 +31,13 @@ npm run preview
 - **Bolinhas por equipe** animadas na pista, com nome do piloto, anel de líder,
   setas de sentido, linha de largada em xadrez e marcas de setor.
 - **Torre de tempos ao vivo**: posição, equipe, composto de pneu, diferença
-  (tempo ou voltas atrás) e melhor volta (roxa para a melhor geral).
-- **Corrida completa**: largada em grid, pneus macio/médio/duro, desgaste,
-  pit stops, ar sujo e abandonos.
+  (tempo ou voltas atrás) e melhor volta (roxa para a melhor geral). A
+  coluna **Δ** mostra o ganho/perda desde a largada com seta animada:
+  **↑n verde** (ganhou n posições) ou **↓n vermelho** (perdeu n).
+- **Corrida completa**: largada parada em grid de 2 colunas, escalonado
+  igual à F1, com semáforo de 5 luzes vermelhas (acende uma por vez e
+  apaga para largar); pneus macio/médio/duro, desgaste, pit stops, ar
+  sujo e abandonos. Treino e Qualy não têm semáforo.
 - **Clima**: seco, nublado ou chuva durante a sessão, afetando ritmo e desgaste.
   O selo de clima mostra também as temperaturas do ar e da pista (°C), que
   derivam devagar (sol esquenta, chuva esfria) e influenciam aderência e
@@ -315,6 +319,29 @@ f1-race-control/
    torre de tempos.
 7. Feche com o botão **✕** no card: volta o placeholder pedindo para
    clicar num piloto. O card **Eventos da sessão** não existe mais.
+
+## Como testar a largada e as setas do HUD
+
+1. Rode `npm run dev` e escolha **Corrida** (tecla `6`) ou **Sprint**
+   (tecla `5`). Antes do play, os 22 carros estão **parados no grid em
+   2 colunas**, escalonados (P1 e P2 lado a lado na frente, P3 e P4
+   atrás, e assim por diante), atrás da linha de chegada.
+2. Aperte play (botão ou Espaço): o **semáforo de 5 luzes vermelhas**
+   aparece sobre a pista e acende uma luz por vez; depois de uma espera
+   curta, as luzes apagam e a corrida larga — os carros saem do grid e
+   voltam para a linha central da pista.
+3. Durante as luzes, aperte play ou Esc: as luzes cancelam e os carros
+   voltam a ficar parados no grid. Aperte **R** (reset) ou troque de
+   pista/sessão: as luzes também cancelam e o grid é remontado.
+4. Clique em **Simular tudo**: as luzes são puladas e a corrida é
+   simulada direto até o fim, como antes.
+5. No **TL1** (tecla `1`) ou na **Qualy** (tecla `4`) não há semáforo:
+   o play começa a sessão direto, como antes.
+6. Com a corrida andando, olhe a coluna **Δ** da torre: quem ganhou
+   posições desde o grid mostra **↑n verde** com animação de subida;
+   quem perdeu mostra **↓n vermelho** com animação de descida; quem
+   está na mesma posição mostra **—**. Arraste um piloto na torre (modo
+   ✎ Editar): a seta dele muda na hora, comparando com o grid inicial.
 
 ## Preferências salvas
 

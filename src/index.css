@@ -626,7 +626,7 @@ input[type="checkbox"] {
 .trow {
   display: grid;
   align-items: center;
-  grid-template-columns: 10px 25px minmax(0, 1fr) 16px 54px 52px;
+  grid-template-columns: 10px 25px minmax(0, 1fr) 16px 54px 52px 24px;
 }
 .tdrv b {
   font-size: 11.5px;
@@ -748,6 +748,43 @@ input[type="checkbox"] {
 }
 .tbest.purple {
   color: var(--purple);
+}
+/* Ganho/perda desde a largada: seta verde para cima, vermelha para
+ * baixo. A animação só dispara quando o delta muda (o span troca de
+ * key), nunca a cada tick. */
+.tdelta {
+  font: 800 11px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--mu2);
+}
+.tdelta.up {
+  color: var(--ok);
+  animation: delta-up 0.4s ease;
+}
+.tdelta.down {
+  color: var(--ac);
+  animation: delta-down 0.4s ease;
+}
+@keyframes delta-up {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes delta-down {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 .tlast.pb {
   color: var(--ok);
@@ -1826,6 +1863,34 @@ kbd {
 .reset-view.on {
   color: var(--ac2) !important;
   background: rgba(225, 6, 0, 0.12) !important;
+}
+/* Semáforo de largada: 5 luzes vermelhas sobre a pista, acendendo uma
+ * por vez. Não bloqueia os gestos do mapa (pointer-events: none). */
+.start-lights {
+  position: absolute;
+  z-index: 8;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(8, 8, 14, 0.78);
+  border: 1px solid var(--ln);
+  border-radius: 12px;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+}
+.sl-light {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #2a0b0b;
+  border: 2px solid #000;
+}
+.sl-light.on {
+  background: radial-gradient(circle at 35% 35%, #ff6b5e, #e10600 60%, #8f0400);
+  box-shadow: 0 0 14px rgba(255, 45, 32, 0.9);
 }
 .view-hint {
   position: absolute;
