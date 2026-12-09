@@ -1,4 +1,9 @@
-import { useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as RPointerEvent,
+} from "react";
 import { useSimTick } from "../hooks/useSimTick";
 import { countText } from "../simulation/derived";
 import { S, fmtGap, fmtTime, order } from "../simulation/engine";
@@ -11,6 +16,9 @@ type DifMode = "leader" | "ahead";
 
 interface TimingTowerProps {
   editMode: boolean;
+  /** Piloto selecionado (chave "ti-di") — destaque na torre. */
+  selectedKey: string | null;
+  onSelect: (key: string) => void;
 }
 
 /** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta.
@@ -18,16 +26,26 @@ interface TimingTowerProps {
  *  ou para baixo para mudar a posição do piloto (treino livre e corrida).
  *  O cabeçalho "Dif." alterna entre diferença para o líder e diferença
  *  para o piloto imediatamente à frente. */
-export function TimingTower({ editMode }: TimingTowerProps) {
+export function TimingTower({
+  editMode,
+  selectedKey,
+  onSelect,
+}: TimingTowerProps) {
   useSimTick();
   const [difMode, setDifMode] = useState<DifMode>("leader");
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dragDy, setDragDy] = useState(0);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const towerRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ key: string; car: Car; startY: number } | null>(
-    null,
-  );
+  const dragRef = useRef<{
+    key: string;
+    car: Car;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+  // Clique depois de um arraste não pode selecionar outro piloto: o
+  // clique dispara na linha sob o ponteiro ao soltar, não na arrastada.
+  const suppressClickRef = useRef(false);
 
   const o = order();
   const isRace = S.type === "race";
@@ -70,7 +88,12 @@ export function TimingTower({ editMode }: TimingTowerProps) {
     if (!movableKeys.has(carKey(car))) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    dragRef.current = { key: carKey(car), car, startY: e.clientY };
+    dragRef.current = {
+      key: carKey(car),
+      car,
+      startY: e.clientY,
+      moved: false,
+    };
     setDragKey(carKey(car));
     setDragDy(0);
     setDropIndex(null);
@@ -79,6 +102,7 @@ export function TimingTower({ editMode }: TimingTowerProps) {
   const moveDrag = (e: RPointerEvent<HTMLDivElement>) => {
     const d = dragRef.current;
     if (!d) return;
+    if (Math.abs(e.clientY - d.startY) > 4) d.moved = true;
     setDragDy(e.clientY - d.startY);
     setDropIndex(dropIndexAt(e.clientY, d.key));
   };
@@ -87,12 +111,14 @@ export function TimingTower({ editMode }: TimingTowerProps) {
     const d = dragRef.current;
     if (!d) return;
     dragRef.current = null;
-    const k = dropIndexAt(e.clientY, d.key);
-    const car = d.car;
     setDragKey(null);
     setDragDy(0);
     setDropIndex(null);
-    moveCarToPosition(car, k + 1);
+    // Clique sem arrastar não reordena: a seleção vai pelo onClick.
+    if (!d.moved) return;
+    suppressClickRef.current = true;
+    const k = dropIndexAt(e.clientY, d.key);
+    moveCarToPosition(d.car, k + 1);
     emitSim();
   };
 
@@ -212,21 +238,41 @@ export function TimingTower({ editMode }: TimingTowerProps) {
             }
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
+          const isSelected = selectedKey === key;
+          const rowStyle: CSSProperties | undefined =
+            isDragged || isSelected
+              ? {
+                  ...(isDragged
+                    ? { transform: `translateY(${dragDy}px)` }
+                    : {}),
+                  ...(isSelected && !isDragged
+                    ? { boxShadow: `inset 3px 0 0 ${c.col}` }
+                    : {}),
+                }
+              : undefined;
           return (
             <div
-              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}`}
+              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}${isSelected ? " selected" : ""}`}
               key={key}
               data-key={key}
               data-movable={movable ? "1" : "0"}
-              style={
-                isDragged
-                  ? { transform: `translateY(${dragDy}px)` }
-                  : undefined
+              style={rowStyle}
+              title={
+                isSelected
+                  ? `${c.name} — selecionado, detalhes à direita`
+                  : `Clique para ver os detalhes de ${c.name}`
               }
               onPointerDown={(e) => startDrag(e, c)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}
               onPointerCancel={cancelDrag}
+              onClick={() => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
+                onSelect(key);
+              }}
             >
               <span className="tpos">{pos}</span>
               {c.logo ? (

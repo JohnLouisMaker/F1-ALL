@@ -1900,27 +1900,213 @@ kbd {
   width: 100%;
   margin-top: 6px;
 }
-.event-card {
+/* Card de detalhe do piloto (no lugar do antigo card de Eventos):
+ * ocupa o mesmo lugar e tamanho na coluna da direita. */
+.driver-card {
   flex: 1;
-}
-.event-feed {
-  list-style: none;
-  margin: 8px 0 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
 }
-.event-feed li {
-  display: grid;
-  grid-template-columns: 42px 1fr;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--ln);
+.driver-close {
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mu);
   font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
 }
-.event-feed li span {
-  color: var(--ac);
-  font: 800 10px/1.5 var(--mono);
+.driver-close:hover {
+  color: var(--tx);
+  border-color: var(--mu);
+}
+/* Piloto selecionado: linha com fundo e barra na cor da equipe. */
+.trow.selected {
+  background: var(--card2);
+  border-radius: 6px;
+}
+.tower:not(.editing) .trow {
+  cursor: pointer;
+}
+.trow:hover {
+  background: var(--card2);
+  border-radius: 6px;
+}
+.trow.dragging:hover {
+  background: var(--card);
+}
+/* Detalhe: barra de acento no topo na cor da equipe. */
+.driver-detail {
+  border-top: 3px solid var(--team, var(--ac));
+  margin-top: 8px;
+  padding-top: 10px;
+  min-width: 0;
+}
+.driver-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.driver-pos {
+  font: 800 26px/1 var(--mono);
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.driver-bar {
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  flex: none;
+}
+.driver-head .team-avatar.driver-logo {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  flex: none;
+}
+.driver-head .team-avatar.driver-logo img {
+  object-fit: contain;
+}
+.driver-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.driver-id strong {
+  font: 800 15px/1.2 var(--mono);
+  letter-spacing: 0.03em;
+  color: var(--tx);
+  white-space: nowrap;
+}
+.driver-id strong span {
+  color: var(--mu);
+  font-weight: 700;
+  font-size: 12px;
+}
+.driver-id span {
+  font-size: 11px;
+  color: var(--mu);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.driver-status {
+  margin-left: auto;
+  flex: none;
+  font: 800 9.5px/1 var(--mono);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tx);
+  background: var(--card2);
+  border: 1px solid var(--ln);
+  border-radius: 999px;
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+.driver-status.lead,
+.driver-status.win {
+  color: #fff;
+  background: var(--ac);
+  border-color: var(--ac);
+}
+.driver-status.out {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.driver-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.driver-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.driver-stats dt {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--mu);
+}
+.driver-stats dd {
+  margin: 0;
+  font: 700 12px/1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--tx);
+  overflow-wrap: anywhere;
+}
+.driver-wear {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--ln);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.driver-wear i {
+  display: block;
+  height: 100%;
+  background: var(--team, var(--ac));
+}
+.driver-lap {
+  margin-top: 12px;
+}
+.driver-lapbar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--ln);
+  overflow: hidden;
+}
+.driver-lapbar i {
+  display: block;
+  height: 100%;
+  background: var(--team, var(--ac));
+}
+.driver-lap span {
+  display: block;
+  margin-top: 4px;
+  font: 600 10px/1 var(--mono);
+  color: var(--mu);
+  font-variant-numeric: tabular-nums;
+}
+.driver-extra {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--ln);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--mu);
+}
+/* Sem piloto selecionado: placeholder no mesmo card, sem cara de erro. */
+.driver-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px 8px;
+}
+.driver-empty-pos {
+  font: 800 30px/1 var(--mono);
+  color: var(--ln);
+}
+.driver-empty p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--mu);
 }
 .pit-wall > .results {
   grid-column: 1/-1;

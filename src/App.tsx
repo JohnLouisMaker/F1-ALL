@@ -21,6 +21,7 @@ import {
 } from "./simulation/practice-config";
 import { reset } from "./simulation/race";
 import { emitSim } from "./simulation/simBus";
+import { carKey } from "./simulation/positions";
 import type {
   PracticeConfig,
   PracticeConfigs,
@@ -61,6 +62,14 @@ export default function App() {
   // carro na pista e digitar a posição. Guarda se a sessão rodava ao
   // entrar, para restaurar ao sair.
   const [mapEdit, setMapEdit] = useState(false);
+  // Piloto selecionado (chave "ti-di") para o detalhe do piloto: o
+  // clique na torre ou numa bolinha da pista seleciona; o X do card
+  // limpa. Sobrevive aos ticks e vale na torre, no mapa e no card.
+  const [selectedCarKey, setSelectedCarKey] = useState<string | null>(null);
+  const selectedCar =
+    selectedCarKey != null
+      ? (S.cars.find((c) => carKey(c) === selectedCarKey) ?? null)
+      : null;
   const mapEditWasRunningRef = useRef(false);
   const mapEditRef = useRef(false);
   mapEditRef.current = mapEdit;
@@ -366,7 +375,11 @@ export default function App() {
               <span>{countText()}</span>
             </div>
             <section className="timing-panel">
-              <TimingTower editMode={editMode} />
+              <TimingTower
+                editMode={editMode}
+                selectedKey={selectedCarKey}
+                onSelect={setSelectedCarKey}
+              />
             </section>
           </aside>
 
@@ -408,6 +421,8 @@ export default function App() {
                 onToggleClean={() => setClean((c) => !c)}
                 mapEdit={mapEdit}
                 onToggleMapEdit={toggleMapEdit}
+                selectedKey={selectedCarKey}
+                onSelect={setSelectedCarKey}
               />
             </div>
             {!clean && (
@@ -417,7 +432,12 @@ export default function App() {
             )}
           </section>
 
-          {!clean && <RaceDirectorPanel />}
+          {!clean && (
+            <RaceDirectorPanel
+              selectedCar={selectedCar}
+              onClearSelection={() => setSelectedCarKey(null)}
+            />
+          )}
           {!clean && <Results />}
         </main>
       )}

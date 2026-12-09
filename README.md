@@ -99,6 +99,20 @@ npm run preview
   imediato (`Enter` ou botão **Aplicar**), sem reiniciar. Clicar numa
   área vazia desseleciona; arrastar a bolinha continua movendo o carro
   como antes.
+- **Detalhe do piloto ao clicar**: clique numa linha da torre de tempos
+  ou numa bolinha na pista para ver os detalhes do piloto no card
+  **Detalhe do piloto**, no lugar do antigo card **Eventos da sessão**
+  (removido — o motivo do SC/VSC continua aparecendo no card **Direção
+  de prova**). O card mostra, em estilo de transmissão e com a cor da
+  equipe como acento: posição grande (P1…P22), logo da equipe, código,
+  nome, número do carro e equipe, status (Líder, Na pista, Boxes, Volta
+  de saída, Abandonou, Finalizou ou Vencedor), melhor e última volta,
+  volta atual, pneu com desgaste, paradas, DRS, diferença para o líder
+  e ritmo — além do tempo de chegada (corrida, se finalizou) e, no
+  treino, stint atual, voltas rápidas feitas e restantes. Tudo ao vivo,
+  sem precisar clicar de novo; o botão **✕** fecha o detalhe. A seleção
+  é a mesma na torre, na pista e no card, e não interfere no arrastar
+  nem no modo de edição do mapa.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -167,7 +181,8 @@ f1-race-control/
     ├── types.ts          # tipos compartilhados
     ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
     │                     # Controls, TrackFacts, WeatherBadge, TeamLogoEditor,
-    │                     # RaceDirectorPanel, PracticeConfigPanel
+    │                     # RaceDirectorPanel, PracticeConfigPanel,
+    │                     # DriverControlPanel
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts,
@@ -254,6 +269,26 @@ f1-race-control/
 9. Dê zoom com a roda do mouse: o zoom desliza até o valor pedido sem
    pular. Arraste um carro com o zoom em 400% e rode a roda do mouse
    no meio do arraste: o zoom não muda.
+
+## Como testar o detalhe do piloto
+
+1. Rode `npm run dev` e escolha **TL1** (tecla `1`) ou **Corrida** (tecla `6`).
+2. Clique numa linha da torre de tempos: a linha fica destacada com a
+   barra na cor da equipe e o card **Detalhe do piloto** (na coluna da
+   direita, no lugar do antigo **Eventos da sessão**) mostra posição,
+   código, nome, equipe, status, melhor e última volta, pneu com
+   desgaste, paradas, DRS, diferença para o líder e ritmo.
+3. Dê play e observe: tempos, posição, pneu e status mudam ao vivo no
+   card, sem precisar clicar de novo.
+4. Clique noutro piloto na torre: o detalhe troca na hora. Clique numa
+   bolinha na pista (sem arrastar): o detalhe troca para esse piloto
+   também — clicar numa bolinha ainda abre o painel de controle do
+   piloto sobre o mapa, que continua funcionando como antes.
+5. No treino, o card mostra também o stint atual, as voltas rápidas
+   feitas e as restantes; na corrida, com o piloto finalizado, mostra o
+   tempo de chegada.
+6. Feche com o botão **✕** no card: volta o placeholder pedindo para
+   clicar num piloto. O card **Eventos da sessão** não existe mais.
 
 ## Preferências salvas
 

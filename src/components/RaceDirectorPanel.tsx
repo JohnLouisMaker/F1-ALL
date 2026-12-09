@@ -1,5 +1,6 @@
+import type { CSSProperties } from "react";
 import { useSimTick } from "../hooks/useSimTick";
-import { S } from "../simulation/engine";
+import { fmtGap, fmtTime, mins, order, S } from "../simulation/engine";
 import {
   endNeutralisation,
   events,
@@ -8,10 +9,39 @@ import {
 } from "../simulation/events";
 import { emitSim } from "../simulation/simBus";
 import { weather, WEATHER } from "../simulation/weather";
-import type { WeatherCond } from "../types";
+import type { Car, WeatherCond } from "../types";
 import { draw } from "../ui/canvas-renderer";
+import { TeamAvatar } from "./TeamLogoEditor";
 
-export function RaceDirectorPanel() {
+const TYRE_LABEL: Record<Car["tyre"], string> = {
+  S: "Macio",
+  M: "Médio",
+  H: "Duro",
+};
+
+const PIT_LABEL: Record<NonNullable<Car["pr"]>["pit"], string> = {
+  in: "Boxes",
+  outlap: "Volta de saída",
+  track: "Na pista",
+  inlap: "Volta de entrada",
+};
+
+const GOAL_LABEL: Record<string, string> = {
+  install: "Instalação",
+  longrun: "Long run",
+  qualisim: "Sim. classificação",
+};
+
+interface RaceDirectorPanelProps {
+  /** Piloto selecionado na torre ou na pista (null = nenhum). */
+  selectedCar: Car | null;
+  onClearSelection: () => void;
+}
+
+export function RaceDirectorPanel({
+  selectedCar,
+  onClearSelection,
+}: RaceDirectorPanelProps) {
   useSimTick();
 
   const setWeather = (cond: WeatherCond) => {
@@ -47,6 +77,70 @@ export function RaceDirectorPanel() {
     : S.running
       ? "Sessão em curso"
       : "Sessão pausada";
+
+  // --- Detalhe do piloto selecionado (só dados reais do Car) ---
+  const o = order();
+  const pos = selectedCar ? o.indexOf(selectedCar) + 1 : 0;
+  const leader = o[0] ?? null;
+  const isRace = S.type === "race";
+  const car = selectedCar;
+
+  /** Chip de status: líder / na pista / boxes / volta de saída /
+   *  abandonou (volta X) / finalizou / vencedor. */
+  const status = ((): { label: string; cls: string } => {
+    if (!car) return { label: "", cls: "" };
+    if (car.retired)
+      return {
+        label: `Abandonou · volta ${car.dnfLap ?? "—"}`,
+        cls: "out",
+      };
+    if (car.fin)
+      return {
+        label: pos === 1 ? "Vencedor" : "Finalizou",
+        cls: pos === 1 ? "win" : "fin",
+      };
+    if (!isRace && car.pr)
+      return {
+        label: PIT_LABEL[car.pr.pit],
+        cls: car.pr.pit === "in" ? "pit" : "track",
+      };
+    if (pos === 1)
+      return {
+        label: S.session === "Qualy" ? "Pole" : "Líder",
+        cls: "lead",
+      };
+    return { label: "Na pista", cls: "track" };
+  })();
+
+  /** Diferença para o líder: corrida por progresso na pista (ou tempo
+   *  de chegada, se finalizado); treino por melhor volta. */
+  const leaderGap = ((): string => {
+    if (!car || !leader) return "—";
+    if (pos === 1) return "Líder";
+    if (isRace) {
+      if (car.retired) return "—";
+      if (car.fin && leader.fin)
+        return fmtGap((car.finishTime ?? 0) - (leader.finishTime ?? 0));
+      if (leader.retired) return "—";
+      const diff = leader.p - car.p;
+      if (diff >= 1) return `+${Math.floor(diff)}v`;
+      return `+${(diff * car.lt).toFixed(1)}s`;
+    }
+    if (car.best == null || leader.best == null) return "—";
+    return `+${(car.best - leader.best).toFixed(3)}`;
+  })();
+
+  const lapPct = car
+    ? car.fin
+      ? 100
+      : car.p < 0
+        ? 0 // ainda no grid: volta nem começou
+        : Math.max(
+            0,
+            Math.min(100, Math.round(((car.p - Math.floor(car.p)) % 1) * 100)),
+          )
+    : 0;
+  const lapNow = car ? Math.max(1, Math.floor(car.p) + 1) : 0;
 
   return (
     <aside className="race-director" aria-label="Direção de prova e clima">
@@ -109,29 +203,134 @@ export function RaceDirectorPanel() {
         </button>
       </section>
 
-      <section className="director-card event-card">
+      <section className="director-card driver-card">
         <div className="director-head">
-          <h2>Eventos da sessão</h2>
-          <span>Tempo real</span>
-        </div>
-        <ul className="event-feed">
-          {events.reason ? (
-            <li>
-              <span>{events.sc ? "SC" : events.vsc ? "VSC" : "CORRIDA"}</span>
-              {events.reason}
-            </li>
+          <h2>Detalhe do piloto</h2>
+          {car ? (
+            <button
+              type="button"
+              className="driver-close"
+              onClick={onClearSelection}
+              title="Fechar detalhe do piloto"
+              aria-label="Fechar detalhe do piloto"
+            >
+              ✕
+            </button>
           ) : (
-            <li>
-              <span>LIVE</span>
-              {S.running ? "Sessão em andamento" : "Aguardando início"}
-            </li>
+            <span>Clique num piloto</span>
           )}
-          {S.ended && (
-            <li>
-              <span>FIM</span>Classificação encerrada
-            </li>
-          )}
-        </ul>
+        </div>
+        {car ? (
+          <div
+            className="driver-detail"
+            style={{ "--team": car.col } as CSSProperties}
+          >
+            <div className="driver-head">
+              <span className="driver-pos">P{pos}</span>
+              {car.logo ? (
+                <TeamAvatar
+                  logo={car.logo}
+                  color={car.col}
+                  size={36}
+                  className="driver-logo"
+                />
+              ) : (
+                <span
+                  className="driver-bar"
+                  style={{ background: car.col }}
+                />
+              )}
+              <div className="driver-id">
+                <strong>
+                  {car.code} <span>#{car.num}</span>
+                </strong>
+                <span>{car.name}</span>
+                <span>{car.team}</span>
+              </div>
+              <span className={`driver-status ${status.cls}`}>
+                {status.label}
+              </span>
+            </div>
+            <dl className="driver-stats">
+              <div>
+                <dt>Melhor volta</dt>
+                <dd>{fmtTime(car.best)}</dd>
+              </div>
+              <div>
+                <dt>Última volta</dt>
+                <dd>{fmtTime(car.last)}</dd>
+              </div>
+              <div>
+                <dt>Volta atual</dt>
+                <dd>
+                  {isRace
+                    ? `${Math.min(lapNow, S.laps)} de ${S.laps}`
+                    : `Volta ${lapNow} · ${mins(Math.max(0, S.dur - S.clock))} restantes`}
+                </dd>
+              </div>
+              <div>
+                <dt>Pneu · desgaste</dt>
+                <dd>
+                  {TYRE_LABEL[car.tyre]} · {Math.round(car.wear * 100)}%
+                  <span className="driver-wear">
+                    <i style={{ width: `${Math.round(car.wear * 100)}%` }} />
+                  </span>
+                </dd>
+              </div>
+              <div>
+                <dt>Paradas</dt>
+                <dd>{car.stops}</dd>
+              </div>
+              <div>
+                <dt>DRS</dt>
+                <dd>{car.drs > 0 ? "Ativo" : "—"}</dd>
+              </div>
+              <div>
+                <dt>Dif. para o líder</dt>
+                <dd>{leaderGap}</dd>
+              </div>
+              <div>
+                <dt>Ritmo</dt>
+                <dd>{car.pace ?? "MEDIO"}</dd>
+              </div>
+            </dl>
+            {!car.retired && (
+              <div className="driver-lap">
+                <div className="driver-lapbar">
+                  <i style={{ width: `${lapPct}%` }} />
+                </div>
+                <span>Volta {lapNow} · {lapPct}%</span>
+              </div>
+            )}
+            {isRace && car.fin && car.finishTime != null && (
+              <p className="driver-extra">
+                Chegada: {fmtTime(car.finishTime)}
+              </p>
+            )}
+            {!isRace && car.pr && (
+              <p className="driver-extra">
+                {car.pr.pit === "in" ? "Nos boxes" : PIT_LABEL[car.pr.pit]} ·
+                stint {car.pr.stint + 1} de {car.pr.stints.length}
+                {car.pr.stints[car.pr.stint]
+                  ? ` · ${GOAL_LABEL[car.pr.stints[car.pr.stint].goal] ?? car.pr.stints[car.pr.stint].goal}`
+                  : ""}
+                {" · "}
+                {car.pr.flyingLaps} volta{car.pr.flyingLaps === 1 ? "" : "s"}{" "}
+                rápida{car.pr.flyingLaps === 1 ? "" : "s"} ·{" "}
+                {car.pr.lapsLeft} restante{car.pr.lapsLeft === 1 ? "" : "s"}{" "}
+                no stint
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="driver-empty">
+            <span className="driver-empty-pos">P–</span>
+            <p>
+              Clique num piloto na torre de tempos ou numa bolinha na pista
+              para ver os detalhes dele aqui.
+            </p>
+          </div>
+        )}
       </section>
     </aside>
   );

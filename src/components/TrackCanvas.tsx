@@ -37,6 +37,10 @@ interface TrackCanvasProps {
    *  informar a posição digitada. */
   mapEdit: boolean;
   onToggleMapEdit: () => void;
+  /** Piloto selecionado (chave "ti-di"), compartilhado com a torre e
+   *  com o card de detalhe — vem do App, não é estado local. */
+  selectedKey: string | null;
+  onSelect: (key: string | null) => void;
 }
 
 /** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
@@ -47,6 +51,8 @@ export function TrackCanvas({
   onToggleClean,
   mapEdit,
   onToggleMapEdit,
+  selectedKey,
+  onSelect,
 }: TrackCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoomPct, setZoomPct] = useState(100);
@@ -57,8 +63,6 @@ export function TrackCanvas({
   // Espelho do modo de edição para os handlers de gesto (efeito sem deps).
   const mapEditRef = useRef(mapEdit);
   mapEditRef.current = mapEdit;
-  // Carro selecionado no modo de edição do mapa (chave "ti-di").
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Posições digitadas na faixa de edição (sincronizadas ao selecionar).
   const [trackPos, setTrackPos] = useState("");
   const [classPos, setClassPos] = useState("");
@@ -76,11 +80,6 @@ export function TrackCanvas({
     uiFlags.selectedKey = selectedKey;
     draw();
   }, [selectedKey]);
-
-  // Sair do modo de edição limpa a seleção.
-  useEffect(() => {
-    if (!mapEdit) setSelectedKey(null);
-  }, [mapEdit]);
 
   // Ao selecionar, os campos já vêm com os ranks atuais do carro.
   useEffect(() => {
@@ -210,7 +209,7 @@ export function TrackCanvas({
             setDriverConfigKey(carKey(hit));
             // No modo de edição do mapa, clicar na bolinha seleciona
             // o carro (além de começar o arrastar).
-            if (mapEditRef.current) setSelectedKey(carKey(hit));
+            if (mapEditRef.current) onSelect(carKey(hit));
             el.classList.add("dragging-car");
             el.classList.add("dragging");
             el.style.cursor = "grabbing";
@@ -265,20 +264,19 @@ export function TrackCanvas({
     };
 
     const onUp = (e: PointerEvent) => {
-      const wasDraggingCar = dragCar != null;
       const p = local(e);
       pointers.delete(e.pointerId);
       if (pointers.size < 2) prevDist = 0;
       if (pointers.size === 0) {
-        // Toque sem arrastar numa área vazia, no modo de edição do
-        // mapa: desseleciona o carro.
-        if (
-          mapEditRef.current &&
-          !wasDraggingCar &&
-          downPos &&
-          Math.hypot(p.x - downPos.x, p.y - downPos.y) < 5
-        ) {
-          setSelectedKey(null);
+        // Toque sem arrastar (< 5 px): clique, não pan nem arraste.
+        // Numa bolinha, seleciona o carro (dentro e fora do modo de
+        // edição do mapa); numa área vazia, no modo de edição,
+        // desseleciona. Fora do modo, o vazio é só pan e não limpa
+        // a seleção — para fechar, usa o X do card de detalhe.
+        if (downPos && Math.hypot(p.x - downPos.x, p.y - downPos.y) < 5) {
+          const hit = hitCar(p.x, p.y);
+          if (hit) onSelect(carKey(hit));
+          else if (mapEditRef.current) onSelect(null);
         }
         downPos = null;
         endCarDrag();
