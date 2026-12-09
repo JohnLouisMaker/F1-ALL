@@ -48,6 +48,44 @@ export function moveCarToPosition(car: Car, targetPos: number): void {
   else moveCarToPositionPractice(car, targetPos);
 }
 
+/** Arrastar um carro na pista: coloca-o na fração de volta do ponto mais
+ *  próximo do traçado (f em voltas, normalizado para [0, 1)). O ritmo
+ *  (lt) e os tempos registrados não são tocados.
+ *  - Corrida: o progresso na pista (p) muda e a torre reordena sozinha
+ *    via order() — a mesma fonte de verdade do mover por posição.
+ *  - Treino: além de ajustar p, rebuilda a ordem manual para o rank por
+ *    p entre os carros na pista — sem isso o arrastar na pista não
+ *    refletiria no HUD, pois a ordem do treino vem da melhor volta. */
+export function dragCarToTrackFraction(car: Car, f: number): void {
+  const frac = (((f % 1) + 1) % 1);
+  if (S.type === "race") {
+    if (car.retired || car.fin) return;
+    // Carro ainda no grid tem floor -1: o arrastar o coloca na volta 1,
+    // na fração solta — sem isso ele seria desenhado no meio da pista
+    // mas continuaria em último na torre (p negativo).
+    const base = Math.max(0, car.floor);
+    // Mesmo trava do mover: nunca cruzar a chegada por teletransporte.
+    const newP = Math.min(base + frac, S.laps - 0.001);
+    car.p = newP;
+    car.floor = Math.floor(newP);
+  } else {
+    car.p = car.floor + frac;
+    car.floor = Math.floor(car.p);
+    rebuildPracticeOrderFromTrack();
+  }
+}
+
+/** Treino: ordem manual = carros na pista por p (decrescente); quem está
+ *  nos boxes mantém a ordem exibida atual, depois deles. */
+function rebuildPracticeOrderFromTrack(): void {
+  const onTrack = S.cars
+    .filter((c) => !c.retired && c.pr?.pit !== "in")
+    .sort((a, b) => b.p - a.p);
+  const onTrackKeys = new Set(onTrack.map(carKey));
+  const rest = currentOrderKeys().filter((k) => !onTrackKeys.has(k));
+  S.manualOrder = [...onTrack.map(carKey), ...rest];
+}
+
 /** Troca as posições de dois carros. */
 export function swapCars(a: Car, b: Car): void {
   if (a === b) return;

@@ -759,6 +759,74 @@ input[type="checkbox"] {
   display: none;
 }
 
+/* Botão Dif. (cabeçalho da torre): alterna líder / piloto à frente. */
+.dif-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  text-align: right;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dif-toggle.on {
+  color: var(--ac);
+}
+
+/* Botão ✎ Editar (cabeçalho da torre): liga o modo de edição. */
+.edit-toggle {
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mu);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.edit-toggle.on {
+  color: #fff;
+  background: var(--ac);
+  border-color: var(--ac);
+}
+
+/* Torre em modo de edição: linhas não rolam nem selecionam ao arrastar. */
+.tower.editing .trow {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tower.editing .trow.editable {
+  cursor: grab;
+}
+/* Linha sendo arrastada: acompanha o ponteiro, por cima das demais. */
+.trow.dragging {
+  position: relative;
+  z-index: 3;
+  opacity: 0.6;
+  cursor: grabbing;
+  background: var(--card);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+/* Linha de inserção no ponto de soltura. */
+.trow.drop-before {
+  box-shadow: 0 -2px 0 var(--ac);
+}
+.trow.drop-after {
+  box-shadow: 0 2px 0 var(--ac);
+}
+
+/* Canvas enquanto arrasta um carro. */
+#cv.dragging-car {
+  cursor: grabbing;
+}
+
 /* ---------- teams ---------- */
 .teams-head {
   display: flex;
@@ -1390,110 +1458,6 @@ input[type="range"]::-moz-range-thumb {
   opacity: 0.45;
   cursor: not-allowed;
   transform: none;
-}
-
-/* ---------- posições manuais ---------- */
-.pos-list {
-  margin-top: 6px;
-}
-.pos-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--ln);
-}
-.pos-row:last-child {
-  border-bottom: 0;
-}
-.pos-row.disabled {
-  opacity: 0.55;
-}
-.pos-num {
-  width: 22px;
-  text-align: center;
-  font: 700 12px/1 var(--mono);
-  color: var(--mu);
-}
-.pos-id {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-  flex: 1 1 120px;
-}
-.pos-id b {
-  font-size: 12.5px;
-}
-.pos-id i {
-  font-style: normal;
-  font-size: 11px;
-  color: var(--mu);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pos-best {
-  font: 700 11.5px/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--tx);
-}
-.pos-tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ff6b60;
-}
-.pos-ctl {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pos-in {
-  width: 52px;
-}
-/* Logo no painel de posições: sem círculo, igual ao HUD. */
-.pos-row .team-avatar.pos-logo {
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  justify-self: center;
-}
-.pos-row .team-avatar.pos-logo img {
-  object-fit: contain;
-}
-.pos-sel {
-  height: 28px;
-  max-width: 150px;
-  border: 1px solid var(--ln);
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--tx);
-  font-size: 12px;
-  font-weight: 600;
-}
-.pos-sel:focus {
-  outline: none;
-  border-color: var(--ac2);
-}
-.pos-btn {
-  border: 1px solid var(--ln);
-  border-radius: 6px;
-  background: var(--card2);
-  color: var(--tx);
-  padding: 6px 9px;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.pos-btn:hover:not(:disabled) {
-  border-color: var(--ln2);
-}
-.pos-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 /* ---------- results ---------- */

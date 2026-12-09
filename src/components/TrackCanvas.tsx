@@ -3,9 +3,14 @@ import { SES_META } from "../data/teams";
 import { useSimTick } from "../hooks/useSimTick";
 import { fastestLapText } from "../simulation/derived";
 import { S, mins } from "../simulation/engine";
+import { dragCarToTrackFraction } from "../simulation/positions";
+import { emitSim } from "../simulation/simBus";
+import type { Car } from "../types";
 import {
   bindCanvas,
   draw,
+  hitCar,
+  nearestFraction,
   panBy,
   resizeCanvas,
   resetView,
@@ -28,6 +33,9 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [zoomPct, setZoomPct] = useState(100);
   const [moved, setMoved] = useState(false);
+  // Instante do fim do último arrastar de carro: dois arrastes rápidos
+  // não podem ser confundidos com duplo clique (que reseta a vista).
+  const carDragEndedAtRef = useRef(0);
   useSimTick();
 
   useEffect(() => {
@@ -61,7 +69,9 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     return () => cancelAnimationFrame(raf);
   }, [cleanMode]);
 
-  // Zoom pela roda do mouse, arrastar para mover, pinch no toque.
+  // Zoom pela roda do mouse, arrastar para mover, pinch no toque, e
+  // arrastar a bolinha de um carro para mudar sua posição na pista
+  // (treino livre e corrida). O gesto de carro nunca dispara o pan.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -70,6 +80,10 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
       const r = el.getBoundingClientRect();
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
+
+    // Arrastar carros só vale em treino livre e corrida.
+    const carDraggable = () =>
+      S.type === "practice" || S.type === "race";
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -80,12 +94,34 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     const pointers = new Map<number, { x: number; y: number }>();
     let prevDist = 0;
     let prevMid = { x: 0, y: 0 };
+    let dragCar: Car | null = null;
+
+    const endCarDrag = () => {
+      if (!dragCar) return;
+      dragCar = null;
+      carDragEndedAtRef.current = Date.now();
+      el.classList.remove("dragging-car");
+      el.style.cursor = "";
+    };
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       el.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, local(e));
+      if (pointers.size === 1 && carDraggable()) {
+        const p = pointers.get(e.pointerId)!;
+        const hit = hitCar(p.x, p.y);
+        if (hit) {
+          dragCar = hit;
+          el.classList.add("dragging-car");
+          el.classList.add("dragging");
+          el.style.cursor = "grabbing";
+          return;
+        }
+      }
       if (pointers.size === 2) {
+        // Pinch cancela o arrastar de carro e vira zoom.
+        endCarDrag();
         const [a, b] = [...pointers.values()];
         prevDist = Math.hypot(a.x - b.x, a.y - b.y);
         prevMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -94,11 +130,25 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!pointers.has(e.pointerId)) return;
       const p = local(e);
+      if (!pointers.has(e.pointerId)) {
+        // Hover sem botão: cursor de "pegar" sobre um carro arrastável.
+        if (carDraggable()) {
+          el.style.cursor = hitCar(p.x, p.y) ? "grab" : "";
+        }
+        return;
+      }
       const prev = pointers.get(e.pointerId)!;
       pointers.set(e.pointerId, p);
 
+      if (dragCar && pointers.size === 1) {
+        // A bolinha acompanha o dedo, grudada no traçado; a torre
+        // reordena em tempo real via emitSim().
+        dragCarToTrackFraction(dragCar, nearestFraction(p.x, p.y));
+        draw();
+        emitSim();
+        return;
+      }
       if (pointers.size === 1) {
         panBy(p.x - prev.x, p.y - prev.y);
         return;
@@ -117,7 +167,10 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
     const onUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pointers.size < 2) prevDist = 0;
-      if (pointers.size === 0) el.classList.remove("dragging");
+      if (pointers.size === 0) {
+        endCarDrag();
+        el.classList.remove("dragging");
+      }
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -140,8 +193,12 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
       <canvas
         id="cv"
         ref={ref}
-        onDoubleClick={() => resetView()}
-        title="Roda do mouse: zoom · Arraste: mover · Duplo clique: ajustar"
+        onDoubleClick={() => {
+          // Dois arrastes rápidos de carro não podem resetar a vista.
+          if (Date.now() - carDragEndedAtRef.current < 600) return;
+          resetView();
+        }}
+        title="Roda do mouse: zoom · Arraste: mover · Arraste uma bolinha: mover o carro · Duplo clique: ajustar"
       ></canvas>
       <div className="ov ovtl">
         <span className="badge">
@@ -232,7 +289,7 @@ export function TrackCanvas({ cleanMode, onToggleClean }: TrackCanvasProps) {
         </div>
       </div>
       <div className="view-hint">
-        <span>🖱 arraste para mover · roda para zoom · F: só pista</span>
+        <span>🖱 arraste para mover · roda para zoom · arraste uma bolinha para mover o carro · F: só pista</span>
       </div>
       {cleanMode && (
         <button

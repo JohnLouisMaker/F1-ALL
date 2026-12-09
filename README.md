@@ -63,19 +63,26 @@ npm run preview
   muda ritmo e desgaste (chuva mais forte custa mais tempo por volta) e a
   IA de treino reage a tudo — antecipa a chuva, adia saída com pista
   quente ou lotada e respeita o limite de voltas.
-- **Alteração manual de posições**: o botão ⇅ Posições (em TL1/TL2/TL3 e
-  nas corridas) abre o painel de gerenciamento: em cada linha dá para
-  digitar a nova posição do piloto (1–22) e confirmar, ou trocar dois
-  pilotos de lugar. As posições são derivadas, não armazenadas — por
-  isso a solução é diferente por sessão: **na corrida**, mover muda o
-  progresso do carro na pista (o ritmo, os tempos registrados e o
-  sorteio não são tocados; tráfego, DRS, gaps, canvas, chegada e pontos
-  continuam coerentes, e outros carros ainda podem ultrapassar depois);
-  **no treino**, mover muda só a ordem exibida na torre (os tempos de
-  volta continuam valendo, e o gap passa a ser calculado contra a melhor
-  volta da sessão). No treino dá para restaurar a ordem natural; a ordem
-  manual some ao reiniciar a sessão. Abandonados e finalizados não podem
-  ser movidos em corrida.
+- **Edição manual de posições arrastando**: o botão **✎ Editar** no
+  cabeçalho da torre (em TL1/TL2/TL3 e nas corridas) liga o modo de
+  edição — aí dá para clicar e arrastar qualquer linha da torre para
+  cima ou para baixo e soltar na posição desejada, com linha de
+  inserção no ponto de soltura. Também dá para arrastar a bolinha de
+  um carro direto na pista: ele fica grudado no traçado e a torre
+  reordena em tempo real. HUD e pista usam as mesmas funções
+  (`src/simulation/positions.ts`), então tudo fica sincronizado. As
+  posições são derivadas, não armazenadas — por isso a solução é
+  diferente por sessão: **na corrida**, mover muda o progresso do
+  carro na pista (o ritmo, os tempos registrados e o sorteio não são
+  tocados; tráfego, DRS, gaps, canvas, chegada e pontos continuam
+  coerentes, e outros carros ainda podem ultrapassar depois); **no
+  treino**, mover muda só a ordem exibida na torre (os tempos de volta
+  continuam valendo, e o gap passa a ser calculado contra a melhor
+  volta da sessão). A ordem manual some ao reiniciar a sessão.
+  Abandonados e finalizados não podem ser movidos em corrida, e carros
+  nos boxes não aparecem na pista para arrastar. O cabeçalho **Dif.**
+  da torre é clicável e alterna entre diferença para o líder e
+  diferença para o piloto imediatamente à frente.
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -140,8 +147,7 @@ f1-race-control/
     ├── types.ts          # tipos compartilhados
     ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
     │                     # Controls, TrackFacts, WeatherBadge, TeamLogoEditor,
-    │                     # RaceDirectorPanel, PracticeConfigPanel,
-    │                     # PositionPanel
+    │                     # RaceDirectorPanel, PracticeConfigPanel
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts,
@@ -191,21 +197,25 @@ f1-race-control/
    da chuva e esperam a janela seca quando ela chega.
 7. Recarregue a página: as configurações continuam salvas.
 
-## Como testar a alteração manual de posições
+## Como testar a edição manual de posições (arrastar)
 
 1. Rode `npm run dev` e escolha **TL1** (tecla `1`).
-2. Clique em **⇅ Posições**: o painel mostra a classificação atual, com
-   a melhor volta de cada piloto. Digite uma nova posição para um piloto
-   (ex.: o último para P1) e clique em **Mover** — a torre reordena na
-   hora, sem mudar nenhum tempo. Use **Trocar com…** para trocar dois
-   pilotos de lugar.
-3. Clique em **Restaurar ordem natural**: a torre volta à classificação
-   por melhor volta. Reiniciar a sessão (`R`) também limpa a ordem manual.
-4. Troque para **Corrida** (tecla `6`) e dê play: abra o painel e mova
-   um piloto para P1 — ele aparece na frente no canvas e na torre, com o
-   gap coerente, e continua correndo normalmente (pode ser ultrapassado
-   depois). Abandonados e finalizados aparecem com os controles
-   desabilitados.
+2. Clique em **✎ Editar** no cabeçalho da torre: as linhas ficam
+   arrastáveis. Arraste um piloto de P10 para P3 e solte — a torre
+   reordena na hora, sem mudar nenhum tempo, com a linha de inserção
+   mostrando o ponto de soltura. Desligue o modo de edição e as linhas
+   voltam a ficar fixas.
+3. Arraste a bolinha de um carro direto na pista: ele acompanha o
+   dedo grudado no traçado e a torre reordena em tempo real. Carros
+   nos boxes não aparecem na pista para arrastar.
+4. Clique no cabeçalho **Dif.** da torre: a coluna alterna entre
+   diferença para o líder e diferença para o piloto imediatamente à
+   frente; clique de novo para voltar.
+5. Troque para **Corrida** (tecla `6`) e dê play: arraste um piloto
+   na torre para P1 e veja ele na frente no canvas e na torre, com o
+   gap coerente — ele continua correndo normalmente e pode ser
+   ultrapassado depois. Arraste uma bolinha na pista e a torre reflete
+   a mudança na hora. Abandonados e finalizados não são arrastáveis.
 
 ## Preferências salvas
 

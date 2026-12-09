@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Controls } from "./components/Controls";
-import { PositionPanel } from "./components/PositionPanel";
 import { PracticeConfigPanel } from "./components/PracticeConfigPanel";
 import { RaceDirectorPanel } from "./components/RaceDirectorPanel";
 import { Results } from "./components/Results";
@@ -54,10 +53,9 @@ export default function App() {
   const [configOpen, setConfigOpen] = useState(false);
   const configOpenRef = useRef(false);
   configOpenRef.current = configOpen;
-  // Painel de gerenciamento de posições (treino e corrida).
-  const [positionsOpen, setPositionsOpen] = useState(false);
-  const positionsOpenRef = useRef(false);
-  positionsOpenRef.current = positionsOpen;
+  // Modo de edição da torre: arrastar as linhas para mudar a posição
+  // dos pilotos (treino livre e corrida).
+  const [editMode, setEditMode] = useState(false);
 
   const practiceCfgFor = (s: SessionName): PracticeConfig | undefined =>
     s === "TL1" || s === "TL2" || s === "TL3" ? practiceConfigs[s] : undefined;
@@ -219,8 +217,7 @@ export default function App() {
       } else if (e.key === "r" || e.key === "R") api.resetSession?.();
       else if (e.key === "f" || e.key === "F") setClean((c) => !c);
       else if (e.key === "Escape") {
-        if (positionsOpenRef.current) setPositionsOpen(false);
-        else if (configOpenRef.current) setConfigOpen(false);
+        if (configOpenRef.current) setConfigOpen(false);
         else setClean(false);
       } else if (e.key === "ArrowRight") api.nextTrack?.();
       else if (e.key === "ArrowLeft") api.prevTrack?.();
@@ -311,10 +308,24 @@ export default function App() {
           <aside className="timing-column">
             <div className="column-head">
               <h2>Torre de tempos</h2>
+              {(S.type === "practice" || S.type === "race") && (
+                <button
+                  type="button"
+                  className={`edit-toggle${editMode ? " on" : ""}`}
+                  title={
+                    editMode
+                      ? "Sair do modo de edição — as linhas voltam a ficar fixas"
+                      : "Editar posições: arraste as linhas da torre para reordenar os pilotos"
+                  }
+                  onClick={() => setEditMode((v) => !v)}
+                >
+                  ✎ Editar
+                </button>
+              )}
               <span>{countText()}</span>
             </div>
             <section className="timing-panel">
-              <TimingTower />
+              <TimingTower editMode={editMode} />
             </section>
           </aside>
 
@@ -331,7 +342,6 @@ export default function App() {
                   onSimulateAll={simulateAll}
                   onSpeed={changeSpeed}
                   onOpenPracticeConfig={() => setConfigOpen(true)}
-                  onOpenPositions={() => setPositionsOpen(true)}
                 />
               </div>
             )}
@@ -388,10 +398,6 @@ export default function App() {
           onStart={startPracticeSession}
           onClose={() => setConfigOpen(false)}
         />
-      )}
-
-      {positionsOpen && page === "race" && (
-        <PositionPanel onClose={() => setPositionsOpen(false)} />
       )}
     </>
   );

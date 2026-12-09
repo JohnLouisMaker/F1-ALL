@@ -1,19 +1,114 @@
+import { useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { useSimTick } from "../hooks/useSimTick";
 import { countText } from "../simulation/derived";
 import { S, fmtGap, fmtTime, order } from "../simulation/engine";
+import { carKey, movableCars, moveCarToPosition } from "../simulation/positions";
+import { emitSim } from "../simulation/simBus";
+import type { Car } from "../types";
 import { TeamAvatar } from "./TeamLogoEditor";
 
-/** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta. */
-export function TimingTower() {
+type DifMode = "leader" | "ahead";
+
+interface TimingTowerProps {
+  editMode: boolean;
+}
+
+/** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta.
+ *  Com o modo de edição ligado, as linhas podem ser arrastadas para cima
+ *  ou para baixo para mudar a posição do piloto (treino livre e corrida).
+ *  O cabeçalho "Dif." alterna entre diferença para o líder e diferença
+ *  para o piloto imediatamente à frente. */
+export function TimingTower({ editMode }: TimingTowerProps) {
   useSimTick();
+  const [difMode, setDifMode] = useState<DifMode>("leader");
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dragDy, setDragDy] = useState(0);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const towerRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ key: string; car: Car; startY: number } | null>(
+    null,
+  );
 
   const o = order();
   const isRace = S.type === "race";
+  const editable = editMode && (S.type === "practice" || S.type === "race");
+  const movableKeys = new Set(movableCars().map(carKey));
   const bestAll = S.cars.reduce<number | null>(
     (m, c) => (c.best != null && (m == null || c.best < m) ? c.best : m),
     null,
   );
   const leader = o[0];
+
+  // Linhas que podem receber a linha de inserção: móveis, sem a arrastada.
+  const remainingKeys = o
+    .filter((c) => movableKeys.has(carKey(c)) && carKey(c) !== dragKey)
+    .map(carKey);
+
+  /** Índice de inserção (0..n) entre as linhas móveis restantes, a partir
+   *  da posição Y do ponteiro. */
+  const dropIndexAt = (clientY: number, key: string): number => {
+    const rows = [
+      ...(towerRef.current?.querySelectorAll<HTMLElement>(".trow") ?? []),
+    ];
+    const rest = rows.filter(
+      (el) => el.dataset.key !== key && el.dataset.movable === "1",
+    );
+    let k = rest.length;
+    for (let i = 0; i < rest.length; i++) {
+      const r = rest[i].getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) {
+        k = i;
+        break;
+      }
+    }
+    return k;
+  };
+
+  const startDrag = (e: RPointerEvent<HTMLDivElement>, car: Car) => {
+    if (!editable) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!movableKeys.has(carKey(car))) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragRef.current = { key: carKey(car), car, startY: e.clientY };
+    setDragKey(carKey(car));
+    setDragDy(0);
+    setDropIndex(null);
+  };
+
+  const moveDrag = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    setDragDy(e.clientY - d.startY);
+    setDropIndex(dropIndexAt(e.clientY, d.key));
+  };
+
+  const endDrag = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    const k = dropIndexAt(e.clientY, d.key);
+    const car = d.car;
+    setDragKey(null);
+    setDragDy(0);
+    setDropIndex(null);
+    moveCarToPosition(car, k + 1);
+    emitSim();
+  };
+
+  const cancelDrag = () => {
+    dragRef.current = null;
+    setDragKey(null);
+    setDragDy(0);
+    setDropIndex(null);
+  };
+
+  /** Diferença em voltas/segundos entre dois carros na corrida. */
+  const raceGap = (ahead: Car, behind: Car): string => {
+    const diff = ahead.p - behind.p;
+    if (diff >= 1) return "+" + Math.floor(diff) + "v";
+    return "+" + (diff * behind.lt).toFixed(1) + "s";
+  };
 
   return (
     <>
@@ -28,20 +123,54 @@ export function TimingTower() {
         <span></span>
         <span>Piloto</span>
         <span>Pneu</span>
-        <span>Dif.</span>
+        <span>
+          <button
+            type="button"
+            className={`dif-toggle${difMode === "ahead" ? " on" : ""}`}
+            title={
+              difMode === "leader"
+                ? "Diferença para o líder — clique para ver a diferença para o piloto imediatamente à frente"
+                : "Diferença para o piloto imediatamente à frente — clique para ver a diferença para o líder"
+            }
+            onClick={() =>
+              setDifMode((m) => (m === "leader" ? "ahead" : "leader"))
+            }
+          >
+            Dif.{difMode === "ahead" ? " ↑" : ""}
+          </button>
+        </span>
         <span>Melhor</span>
       </div>
-      <div className="tower" id="tower">
+      <div
+        className={`tower${editable ? " editing" : ""}`}
+        id="tower"
+        ref={towerRef}
+      >
         {o.map((c, i) => {
           const pos = i + 1;
+          const key = carKey(c);
+          const movable = movableKeys.has(key);
+          const isDragged = dragKey === key;
+          const isDropBefore =
+            dropIndex != null && remainingKeys[dropIndex] === key;
+          const isDropAfter =
+            dropIndex != null &&
+            dropIndex >= remainingKeys.length &&
+            remainingKeys.length > 0 &&
+            remainingKeys[remainingKeys.length - 1] === key;
           let gapTxt = "";
           let cls = "";
           if (isRace) {
+            const above = i > 0 ? o[i - 1] : null;
             if (c.retired) {
               gapTxt = "DNF";
               cls = "out";
             } else if (c.fin) {
               if (pos === 1) gapTxt = "Vencedor";
+              else if (difMode === "ahead" && above?.fin)
+                gapTxt = fmtGap(
+                  (c.finishTime ?? 0) - (above.finishTime ?? 0),
+                );
               else
                 gapTxt = fmtGap(
                   (c.finishTime ?? 0) -
@@ -49,6 +178,8 @@ export function TimingTower() {
                 );
             } else if (leader && !leader.retired) {
               if (pos === 1) gapTxt = "Líder";
+              else if (difMode === "ahead" && above && !above.retired)
+                gapTxt = raceGap(above, c);
               else {
                 const diff = leader.p - c.p;
                 if (diff >= 1) gapTxt = "+" + Math.floor(diff) + "v";
@@ -56,12 +187,21 @@ export function TimingTower() {
               }
             }
           } else {
+            const above = i > 0 ? o[i - 1] : null;
             if (c.best == null) {
               gapTxt = "—";
               cls = "out";
             } else if (pos === 1)
               gapTxt = S.session === "Qualy" ? "Pole" : "Líder";
-            else {
+            else if (difMode === "ahead") {
+              // Contra o carro acima: se ele for mais lento, a diferença
+              // aparece com sinal (piloto mais rápido que o da frente).
+              if (above?.best == null) gapTxt = "—";
+              else {
+                const d = c.best - above.best;
+                gapTxt = (d >= 0 ? "+" : "") + d.toFixed(3);
+              }
+            } else {
               // Com ordem manual ativa, o líder exibido pode não ser o
               // mais rápido: o gap é contra a melhor volta da sessão,
               // nunca negativo.
@@ -74,8 +214,19 @@ export function TimingTower() {
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
           return (
             <div
-              className={`trow${i === 0 ? " lead" : ""}`}
-              key={`${c.ti}-${c.di}`}
+              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}`}
+              key={key}
+              data-key={key}
+              data-movable={movable ? "1" : "0"}
+              style={
+                isDragged
+                  ? { transform: `translateY(${dragDy}px)` }
+                  : undefined
+              }
+              onPointerDown={(e) => startDrag(e, c)}
+              onPointerMove={moveDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={cancelDrag}
             >
               <span className="tpos">{pos}</span>
               {c.logo ? (

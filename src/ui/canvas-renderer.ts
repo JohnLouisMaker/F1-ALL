@@ -174,6 +174,71 @@ export function tangentAt(f: number): [number, number] {
   return [dx / l, dy / l];
 }
 
+/** Converte px de tela para coordenadas do traçado (inverso de px/py). */
+export function screenToTrack(x: number, y: number): [number, number] {
+  return [(x - map.ox) / map.sx, (y - map.oy) / map.sy];
+}
+
+/** Fração de volta do ponto do traçado mais próximo de (x, y) em px de
+ *  tela. O carro arrastado fica grudado no circuito, respeitando o
+ *  traçado e o sentido — a fração vem da posição na polilinha, nunca
+ *  fora dela. */
+export function nearestFraction(x: number, y: number): number {
+  const [tx, ty] = screenToTrack(x, y);
+  const pts = S.track.pts;
+  const n = pts.length;
+  let best = Infinity;
+  let bestF = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % n];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((tx - a[0]) * dx + (ty - a[1]) * dy) / len2;
+    t = clamp(t, 0, 1);
+    const cx = a[0] + dx * t;
+    const cy = a[1] + dy * t;
+    const d2 = (tx - cx) * (tx - cx) + (ty - cy) * (ty - cy);
+    if (d2 < best) {
+      best = d2;
+      bestF = (i + t) / n;
+    }
+  }
+  return bestF;
+}
+
+/** Carro desenhado mais próximo de (x, y) em px de tela (dentro do raio
+ *  da bolinha + folga), ou null. Mesmos filtros do desenho: sem
+ *  abandonados, finalizados nem carros nos boxes no treino. */
+export function hitCar(x: number, y: number): Car | null {
+  const W = S.W;
+  const H = S.H;
+  if (!W) return null;
+  const lw = clamp(W / 78, 9, 18);
+  const r = clamp(lw * 0.52, 4.5, 8.5);
+  const tol = r + 6;
+  let best: Car | null = null;
+  let bestD = Infinity;
+  for (const c of S.cars) {
+    if (c.retired || c.fin) continue;
+    if (S.type === "practice" && c.pr?.pit === "in") continue;
+    if (c.p < 0 && S.type !== "race") continue;
+    let f = c.p;
+    if (f < 0) f = f - Math.floor(f);
+    const p = ptAt(f);
+    const sx = px(p);
+    const sy = py(p);
+    if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+    const d = Math.hypot(sx - x, sy - y);
+    if (d < tol && d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
 export function strokePath(ctx: CanvasRenderingContext2D): void {
   const pts = S.track.pts;
   ctx.beginPath();
