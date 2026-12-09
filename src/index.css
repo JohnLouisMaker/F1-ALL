@@ -1922,11 +1922,6 @@ kbd {
   color: var(--tx);
   border-color: var(--mu);
 }
-/* Piloto selecionado: linha com fundo e barra na cor da equipe. */
-.trow.selected {
-  background: var(--card2);
-  border-radius: 6px;
-}
 .tower:not(.editing) .trow {
   cursor: pointer;
 }
@@ -1936,6 +1931,60 @@ kbd {
 }
 .trow.dragging:hover {
   background: var(--card);
+}
+/* Controles editáveis do detalhe do piloto (pneu, ritmo, volta):
+ * mesmas variáveis de tema do card, para não quebrar no tema claro. */
+.driver-stats select,
+.driver-stats input {
+  background: var(--card2);
+  color: var(--tx);
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: 700 12px/1.3 var(--mono);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
+.driver-stats select {
+  width: 100%;
+}
+.driver-stats input {
+  width: 72px;
+}
+.driver-stats select:disabled,
+.driver-stats input:disabled {
+  opacity: 0.5;
+}
+.driver-field-note {
+  display: block;
+  margin-top: 4px;
+  font: 600 10px/1.4 var(--mono);
+  color: var(--mu);
+}
+/* Recomendação da IA de estratégia no detalhe do piloto. */
+.driver-advice {
+  margin-top: 12px;
+  padding: 9px 10px;
+  background: var(--card2);
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.driver-advice b {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.driver-advice p {
+  margin: 5px 0 0;
+  color: var(--tx);
+}
+.driver-advice small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10.5px;
+  color: var(--mu);
 }
 /* Detalhe: barra de acento no topo na cor da equipe. */
 .driver-detail {

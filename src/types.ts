@@ -1,6 +1,6 @@
 // Tipos compartilhados do F1 Race Control.
 
-export type Tyre = "S" | "M" | "H";
+export type Tyre = "S" | "M" | "H" | "I" | "W"; // S Macio, M Médio, H Duro, I Intermediário, W Chuva pesada
 export type DriverPace = "MEDIO" | "FORTE" | "RUIM" | "ATACAR" | "GERENCIANDO";
 
 export type SessionName =

@@ -16,8 +16,6 @@ type DifMode = "leader" | "ahead";
 
 interface TimingTowerProps {
   editMode: boolean;
-  /** Piloto selecionado (chave "ti-di") — destaque na torre. */
-  selectedKey: string | null;
   onSelect: (key: string) => void;
 }
 
@@ -26,11 +24,7 @@ interface TimingTowerProps {
  *  ou para baixo para mudar a posição do piloto (treino livre e corrida).
  *  O cabeçalho "Dif." alterna entre diferença para o líder e diferença
  *  para o piloto imediatamente à frente. */
-export function TimingTower({
-  editMode,
-  selectedKey,
-  onSelect,
-}: TimingTowerProps) {
+export function TimingTower({ editMode, onSelect }: TimingTowerProps) {
   useSimTick();
   const [difMode, setDifMode] = useState<DifMode>("leader");
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -238,30 +232,17 @@ export function TimingTower({
             }
           }
           const bestCls = c.best != null && c.best === bestAll ? "purple" : "";
-          const isSelected = selectedKey === key;
-          const rowStyle: CSSProperties | undefined =
-            isDragged || isSelected
-              ? {
-                  ...(isDragged
-                    ? { transform: `translateY(${dragDy}px)` }
-                    : {}),
-                  ...(isSelected && !isDragged
-                    ? { boxShadow: `inset 3px 0 0 ${c.col}` }
-                    : {}),
-                }
-              : undefined;
+          const rowStyle: CSSProperties | undefined = isDragged
+            ? { transform: `translateY(${dragDy}px)` }
+            : undefined;
           return (
             <div
-              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}${isSelected ? " selected" : ""}`}
+              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}`}
               key={key}
               data-key={key}
               data-movable={movable ? "1" : "0"}
               style={rowStyle}
-              title={
-                isSelected
-                  ? `${c.name} — selecionado, detalhes à direita`
-                  : `Clique para ver os detalhes de ${c.name}`
-              }
+              title={`Clique para ver os detalhes de ${c.name}`}
               onPointerDown={(e) => startDrag(e, c)}
               onPointerMove={moveDrag}
               onPointerUp={endDrag}

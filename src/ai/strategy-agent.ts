@@ -6,6 +6,8 @@ export function planStrategy(startTyre: Tyre, totalLaps: number): Tyre[] {
   if (totalLaps <= 20) return startTyre === "S" ? ["M"] : ["S"];
   if (startTyre === "S") return ["M", "H"];
   if (startTyre === "M") return ["H", "S"];
+  // H, I ou W: o plano segue para compostos de seco (o pneu de chuva
+  // só entra por escolha manual, não pelo plano de paradas).
   return ["S", "M"];
 }
 

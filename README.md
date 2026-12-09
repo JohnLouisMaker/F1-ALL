@@ -112,7 +112,24 @@ npm run preview
   treino, stint atual, voltas rápidas feitas e restantes. Tudo ao vivo,
   sem precisar clicar de novo; o botão **✕** fecha o detalhe. A seleção
   é a mesma na torre, na pista e no card, e não interfere no arrastar
-  nem no modo de edição do mapa.
+  nem no modo de edição do mapa. A linha da torre **não** fica destacada
+  ao selecionar — quem mostra o piloto selecionado é o card de detalhe
+  (e, no mapa, o anel branco ao redor da bolinha).
+- **Detalhe do piloto editável**: no mesmo card dá para mudar o **pneu**
+  (Macio/Médio/Duro/**Intermediário**/**Chuva pesada**), o **ritmo** (MEDIO, FORTE, RUIM, ATACAR ou
+  GERENCIANDO) e a **volta atual** do piloto selecionado — na corrida de
+  1 até o total de voltas, no treino/qualy só com mínimo 1. A volta fica
+  travada quando o piloto abandonou ou finalizou. Abaixo das estatísticas
+  o card mostra **o que fazer** — a recomendação da **IA de estratégia**
+  (a mesma do painel flutuante de controle do piloto, calculada num
+  helper compartilhado a partir de desgaste, volta e proximidade
+  simulada). Mudar aqui ou no painel flutuante dá no mesmo: os dois
+  editam o mesmo piloto e ficam sincronizados. São **5 compostos**:
+  S Macio, M Médio, H Duro, I Intermediário e W Chuva pesada (a torre
+  mostra a letra I em verde e W em azul). I e W só entram por escolha
+  manual nos selects — a largada padrão continua S/M/H por posição no
+  grid — e os valores de ritmo/desgaste deles são estimativas de
+  simulação (I +0,40 s/volta, W +0,85 s/volta).
 - **Safety car / VSC**: o pelotão se reagrupa, o ritmo cai e o pit fica mais barato.
 - **DRS e ultrapassagens**: quem está a menos de 1 s ganha ritmo; mergulhos decidem
   ultrapassagens.
@@ -273,11 +290,12 @@ f1-race-control/
 ## Como testar o detalhe do piloto
 
 1. Rode `npm run dev` e escolha **TL1** (tecla `1`) ou **Corrida** (tecla `6`).
-2. Clique numa linha da torre de tempos: a linha fica destacada com a
-   barra na cor da equipe e o card **Detalhe do piloto** (na coluna da
-   direita, no lugar do antigo **Eventos da sessão**) mostra posição,
-   código, nome, equipe, status, melhor e última volta, pneu com
-   desgaste, paradas, DRS, diferença para o líder e ritmo.
+2. Clique numa linha da torre de tempos: a linha **não** fica destacada
+   (o destaque da torre foi removido) — quem mostra o piloto é o card
+   **Detalhe do piloto** (na coluna da direita, no lugar do antigo
+   **Eventos da sessão**), com posição, código, nome, equipe, status,
+   melhor e última volta, pneu com desgaste, paradas, DRS, diferença
+   para o líder e ritmo.
 3. Dê play e observe: tempos, posição, pneu e status mudam ao vivo no
    card, sem precisar clicar de novo.
 4. Clique noutro piloto na torre: o detalhe troca na hora. Clique numa
@@ -287,7 +305,15 @@ f1-race-control/
 5. No treino, o card mostra também o stint atual, as voltas rápidas
    feitas e as restantes; na corrida, com o piloto finalizado, mostra o
    tempo de chegada.
-6. Feche com o botão **✕** no card: volta o placeholder pedindo para
+6. No mesmo card, troque o **pneu** (select com os 5 compostos), o
+   **ritmo** (select) e a **volta atual** (digite o número) do piloto
+   selecionado e veja a caixa **IA de estratégia** com o que fazer —
+   depois abra o painel flutuante do piloto na pista e confira que ele
+   mostra os mesmos valores e a mesma recomendação. Troque o pneu para
+   **Intermediário** e depois para **Chuva pesada** (no detalhe e no
+   painel flutuante) e confira a letra **I** (verde) e **W** (azul) na
+   torre de tempos.
+7. Feche com o botão **✕** no card: volta o placeholder pedindo para
    clicar num piloto. O card **Eventos da sessão** não existe mais.
 
 ## Preferências salvas

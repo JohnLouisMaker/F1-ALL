@@ -377,7 +377,6 @@ export default function App() {
             <section className="timing-panel">
               <TimingTower
                 editMode={editMode}
-                selectedKey={selectedCarKey}
                 onSelect={setSelectedCarKey}
               />
             </section>

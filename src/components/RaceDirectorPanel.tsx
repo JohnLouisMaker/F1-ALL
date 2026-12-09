@@ -8,16 +8,11 @@ import {
   startVSC,
 } from "../simulation/events";
 import { emitSim } from "../simulation/simBus";
+import { strategyAdvice } from "../simulation/strategy-advice";
 import { weather, WEATHER } from "../simulation/weather";
-import type { Car, WeatherCond } from "../types";
+import type { Car, DriverPace, Tyre, WeatherCond } from "../types";
 import { draw } from "../ui/canvas-renderer";
 import { TeamAvatar } from "./TeamLogoEditor";
-
-const TYRE_LABEL: Record<Car["tyre"], string> = {
-  S: "Macio",
-  M: "Médio",
-  H: "Duro",
-};
 
 const PIT_LABEL: Record<NonNullable<Car["pr"]>["pit"], string> = {
   in: "Boxes",
@@ -25,6 +20,8 @@ const PIT_LABEL: Record<NonNullable<Car["pr"]>["pit"], string> = {
   track: "Na pista",
   inlap: "Volta de entrada",
 };
+
+const PACES: DriverPace[] = ["MEDIO", "FORTE", "RUIM", "ATACAR", "GERENCIANDO"];
 
 const GOAL_LABEL: Record<string, string> = {
   install: "Instalação",
@@ -130,6 +127,33 @@ export function RaceDirectorPanel({
     return `+${(car.best - leader.best).toFixed(3)}`;
   })();
 
+  /** Edição do piloto no card: pneu, ritmo e volta atual mudam o mesmo
+   *  estado do carro que o painel flutuante lê — os dois ficam
+   *  sincronizados sozinhos. Fora da corrida S.laps é 0 (race.ts), então
+   *  a volta só tem mínimo 1, sem teto. */
+  const changeTyre = (v: string) => {
+    if (!car) return;
+    car.tyre = v as Tyre;
+    emitSim();
+  };
+  const changePace = (v: string) => {
+    if (!car) return;
+    car.pace = v as DriverPace;
+    emitSim();
+  };
+  const changeLap = (v: string) => {
+    if (!car) return;
+    const n = isRace
+      ? Math.max(1, Math.min(S.laps, Number(v) || 1))
+      : Math.max(1, Number(v) || 1);
+    car.p = n - 1 + (car.p % 1);
+    emitSim();
+    draw();
+  };
+  const lapNow = car ? Math.max(1, Math.floor(car.p) + 1) : 0;
+  const lapFrozen = car ? car.retired || car.fin : false;
+  const lapInput = isRace ? Math.min(lapNow, S.laps) : lapNow;
+
   const lapPct = car
     ? car.fin
       ? 100
@@ -140,7 +164,6 @@ export function RaceDirectorPanel({
             Math.min(100, Math.round(((car.p - Math.floor(car.p)) % 1) * 100)),
           )
     : 0;
-  const lapNow = car ? Math.max(1, Math.floor(car.p) + 1) : 0;
 
   return (
     <aside className="race-director" aria-label="Direção de prova e clima">
@@ -263,15 +286,45 @@ export function RaceDirectorPanel({
               <div>
                 <dt>Volta atual</dt>
                 <dd>
-                  {isRace
-                    ? `${Math.min(lapNow, S.laps)} de ${S.laps}`
-                    : `Volta ${lapNow} · ${mins(Math.max(0, S.dur - S.clock))} restantes`}
+                  <input
+                    type="number"
+                    min={1}
+                    {...(isRace ? { max: S.laps } : {})}
+                    value={lapInput}
+                    disabled={lapFrozen}
+                    onChange={(e) => changeLap(e.target.value)}
+                    aria-label="Volta atual"
+                    title={
+                      lapFrozen
+                        ? "Volta congelada: piloto fora da disputa"
+                        : "Mudar a volta atual do piloto"
+                    }
+                  />
+                  <span className="driver-field-note">
+                    {isRace
+                      ? ` de ${S.laps}`
+                      : ` · ${mins(Math.max(0, S.dur - S.clock))} restantes`}
+                  </span>
                 </dd>
               </div>
               <div>
                 <dt>Pneu · desgaste</dt>
                 <dd>
-                  {TYRE_LABEL[car.tyre]} · {Math.round(car.wear * 100)}%
+                  <select
+                    value={car.tyre}
+                    onChange={(e) => changeTyre(e.target.value)}
+                    aria-label="Pneu"
+                    title="Trocar o pneu do piloto"
+                  >
+                    <option value="S">Macio (S)</option>
+                    <option value="M">Médio (M)</option>
+                    <option value="H">Duro (H)</option>
+                    <option value="I">Intermediário (I)</option>
+                    <option value="W">Chuva pesada (W)</option>
+                  </select>
+                  <span className="driver-field-note">
+                    {Math.round(car.wear * 100)}% de desgaste
+                  </span>
                   <span className="driver-wear">
                     <i style={{ width: `${Math.round(car.wear * 100)}%` }} />
                   </span>
@@ -291,7 +344,20 @@ export function RaceDirectorPanel({
               </div>
               <div>
                 <dt>Ritmo</dt>
-                <dd>{car.pace ?? "MEDIO"}</dd>
+                <dd>
+                  <select
+                    value={car.pace ?? "MEDIO"}
+                    onChange={(e) => changePace(e.target.value)}
+                    aria-label="Ritmo"
+                    title="Trocar o ritmo do piloto"
+                  >
+                    {PACES.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </dd>
               </div>
             </dl>
             {!car.retired && (
@@ -302,6 +368,14 @@ export function RaceDirectorPanel({
                 <span>Volta {lapNow} · {lapPct}%</span>
               </div>
             )}
+            <div className="driver-advice">
+              <b>IA de estratégia</b>
+              <p>{strategyAdvice(car)}</p>
+              <small>
+                Baseada apenas em desgaste, volta e proximidade simulada; não
+                usa telemetria real.
+              </small>
+            </div>
             {isRace && car.fin && car.finishTime != null && (
               <p className="driver-extra">
                 Chegada: {fmtTime(car.finishTime)}
