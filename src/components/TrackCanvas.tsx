@@ -28,6 +28,7 @@ import {
   zoomBySmooth,
 } from "../ui/canvas-renderer";
 import { WeatherBadge } from "./WeatherBadge";
+import { DriverControlPanel } from "./DriverControlPanel";
 
 interface TrackCanvasProps {
   cleanMode: boolean;
@@ -61,6 +62,8 @@ export function TrackCanvas({
   // Posições digitadas na faixa de edição (sincronizadas ao selecionar).
   const [trackPos, setTrackPos] = useState("");
   const [classPos, setClassPos] = useState("");
+  const [driverConfigKey, setDriverConfigKey] = useState<string | null>(null);
+  const driverConfigCar = driverConfigKey ? (S.cars.find(c => carKey(c) === driverConfigKey) ?? null) : null;
   useSimTick();
 
   const selectedCar = selectedKey
@@ -204,6 +207,7 @@ export function TrackCanvas({
           const hit = hitCar(p.x, p.y);
           if (hit) {
             dragCar = hit;
+            setDriverConfigKey(carKey(hit));
             // No modo de edição do mapa, clicar na bolinha seleciona
             // o carro (além de começar o arrastar).
             if (mapEditRef.current) setSelectedKey(carKey(hit));
@@ -298,7 +302,8 @@ export function TrackCanvas({
 
   const meta = SES_META[S.session];
   return (
-    <div className="cwrap">
+    <div className="cwrap" style={{position:"relative"}}>
+      {driverConfigCar && <DriverControlPanel car={driverConfigCar} onClose={() => setDriverConfigKey(null)} />}
       <canvas
         id="cv"
         ref={ref}
@@ -307,7 +312,7 @@ export function TrackCanvas({
           if (Date.now() - carDragEndedAtRef.current < 600) return;
           resetView();
         }}
-        title="Roda do mouse: zoom · Arraste: mover · Arraste uma bolinha: mover o carro · Duplo clique: ajustar"
+        title="Clique numa bolinha para configurar o piloto · Arraste para mover · Roda para zoom · Duplo clique: ajustar"
       ></canvas>
       <div className="ov ovtl">
         <span className="badge">
