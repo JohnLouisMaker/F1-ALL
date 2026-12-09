@@ -1,7 +1,8 @@
 // Tipos compartilhados do F1 Race Control.
 
 export type Tyre = "S" | "M" | "H" | "I" | "W"; // S Macio, M Médio, H Duro, I Intermediário, W Chuva pesada
-export type DriverPace = "MEDIO" | "FORTE" | "RUIM" | "ATACAR" | "GERENCIANDO";
+export type DriverSkill = "GERENCIANDO_PNEU" | "PUSHING" | "NEUTRO";
+export type DriverPace = "PESSIMO" | "RUIM" | "MEDIO" | "BOM" | "EXCELENTE";
 
 export type SessionName =
   | "TL1"
@@ -14,6 +15,8 @@ export type SessionName =
 export type SessionType = "practice" | "qualy" | "race";
 
 export type WeatherCond = "seco" | "nublado" | "chuva";
+/** Estado manual da pista. Não muda sozinho durante a sessão. */
+export type TrackState = "seco" | "intermediario" | "molhado";
 
 export interface Track {
   id: string;
@@ -247,6 +250,16 @@ export interface WeekendSessionResult {
   id: string;
   session: SessionName;
   order: string[];
+  /** Classificação e tempos de cada etapa (Q1, Q2 e Q3), quando aplicável. */
+  qualifyingStages?: QualyStageResult[];
+}
+
+/** Snapshot imutável de uma etapa de classificação. */
+export interface QualyStageResult {
+  stage: 1 | 2 | 3;
+  order: string[];
+  times: Record<string, number | null>;
+  laps: Record<string, number[]>;
 }
 
 /** Estado de um fim de semana (persistido em `f1rc:weekend`). */
@@ -288,13 +301,15 @@ export interface Car {
   dnfLap: number | null;
   form: number;
   perf: number;
+  /** Modo de condução Skill escolhido manualmente pelo usuário. */
+  skill: DriverSkill;
+  /** Ritmo efetivo/manual, separado da Skill. */
+  pace?: DriverPace;
   gridPos?: number;
   strategy?: Tyre[];
   startDelay?: number;
   /** Programa de treino livre (só em TL1/TL2/TL3). */
   pr?: PracticeState;
-  /** Ritmo definido manualmente no controle de piloto. */
-  pace?: DriverPace;
   /** Deslocamento lateral da vaga no grid (em larguras de pista):
    *  -0,35 = lado esquerdo, +0,35 = lado direito. Só vale parado no
    *  grid da corrida (p < 0); ao andar, o carro volta à linha central. */
@@ -323,4 +338,10 @@ export interface SessionState {
   wxChanged: boolean;
   /** Ordem manual da classificação em treino (chaves "ti-di"); null = ordem natural. */
   manualOrder?: string[] | null;
+  /** Etapa e pilotos ativos da classificação eliminatória. */
+  qualyStage: 0 | 1 | 2 | 3;
+  qualyDurationMin: number;
+  qualyParticipants: string[];
+  qualyStages: QualyStageResult[];
+  qualyFinalOrder: string[] | null;
 }

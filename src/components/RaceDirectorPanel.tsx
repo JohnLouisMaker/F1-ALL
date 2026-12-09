@@ -1,18 +1,10 @@
 import type { CSSProperties } from "react";
 import { useSimTick } from "../hooks/useSimTick";
-import { fmtGap, fmtTime, mins, order, S } from "../simulation/engine";
-import {
-  endNeutralisation,
-  events,
-  startSafetyCar,
-  startVSC,
-} from "../simulation/events";
+import { changeTyre as applyTyre, fmtGap, fmtTime, mins, order, S } from "../simulation/engine";
 import { emitSim } from "../simulation/simBus";
-import { setDnf } from "../simulation/dnf";
-import { strategyAdvice } from "../simulation/strategy-advice";
 import { setTyreWear } from "../simulation/tyres";
-import { weather, WEATHER } from "../simulation/weather";
-import type { Car, DriverPace, Tyre, WeatherCond } from "../types";
+import { setTrackState, trackState, TRACK_STATES } from "../simulation/weather";
+import type { Car, DriverPace, DriverSkill, Tyre, TrackState } from "../types";
 import { draw } from "../ui/canvas-renderer";
 import { TeamAvatar } from "./TeamLogoEditor";
 
@@ -23,7 +15,16 @@ const PIT_LABEL: Record<NonNullable<Car["pr"]>["pit"], string> = {
   inlap: "Volta de entrada",
 };
 
-const PACES: DriverPace[] = ["MEDIO", "FORTE", "RUIM", "ATACAR", "GERENCIANDO"];
+const SKILLS: DriverSkill[] = ["GERENCIANDO_PNEU", "PUSHING", "NEUTRO"];
+const SKILL_LABELS: Record<DriverSkill, string> = { GERENCIANDO_PNEU: "GERENCIANDO PNEU", PUSHING: "PRESSIONANDO (PUSHING)", NEUTRO: "NEUTRO" };
+const PACES: DriverPace[] = ["PESSIMO", "RUIM", "MEDIO", "BOM", "EXCELENTE"];
+const PACE_LABELS: Record<DriverPace, string> = {
+  PESSIMO: "Péssimo",
+  RUIM: "Ruim",
+  MEDIO: "Médio",
+  BOM: "Bom",
+  EXCELENTE: "Excelente",
+};
 
 const GOAL_LABEL: Record<string, string> = {
   install: "Instalação",
@@ -43,38 +44,11 @@ export function RaceDirectorPanel({
 }: RaceDirectorPanelProps) {
   useSimTick();
 
-  const setWeather = (cond: WeatherCond) => {
-    weather.cond = cond;
-    weather.timeInCond = 0;
+  const setSurface = (state: TrackState) => {
+    setTrackState(state);
     emitSim();
     draw();
   };
-
-  const setNeutralisation = (flag: "GREEN" | "VSC" | "SC" | "RED") => {
-    if (flag === "GREEN") endNeutralisation();
-    if (flag === "VSC") startVSC("Virtual Safety Car acionado pela direção", 2);
-    if (flag === "SC") startSafetyCar("Safety Car acionado pela direção", 3);
-    if (flag === "RED") {
-      endNeutralisation();
-      S.running = false;
-    }
-    emitSim();
-  };
-
-  const triggerDnf = () => {
-    const running = S.cars.filter((c) => !c.retired && !c.fin);
-    if (!running.length) return;
-    const target = running[Math.floor(running.length * 0.7)] ?? running[0];
-    // Mesmo caminho do DNF manual (flag `retired` do motor).
-    setDnf(target, true);
-    draw();
-  };
-
-  const reason = events.reason
-    ? events.reason
-    : S.running
-      ? "Sessão em curso"
-      : "Sessão pausada";
 
   // --- Detalhe do piloto selecionado (só dados reais do Car) ---
   const o = order();
@@ -134,7 +108,8 @@ export function RaceDirectorPanel({
    *  a volta só tem mínimo 1, sem teto. */
   const changeTyre = (v: string) => {
     if (!car) return;
-    car.tyre = v as Tyre;
+    if (v === car.tyre) return;
+    applyTyre(car, v as Tyre);
     emitSim();
   };
   /** Desgaste do pneu em uso (0–100%): vale no ritmo das próximas
@@ -145,13 +120,12 @@ export function RaceDirectorPanel({
     setTyreWear(car, Number(v) || 0);
     emitSim();
   };
-  /** Marcar/desmarcar o abandono (DNF) do piloto selecionado. */
-  const toggleDnf = () => {
-    if (!car) return;
-    setDnf(car, !car.retired);
-    draw();
-  };
   const changePace = (v: string) => {
+    if (!car) return;
+    car.skill = v as DriverSkill;
+    emitSim();
+  };
+  const changeRhythm = (v: string) => {
     if (!car) return;
     car.pace = v as DriverPace;
     emitSim();
@@ -181,64 +155,24 @@ export function RaceDirectorPanel({
     : 0;
 
   return (
-    <aside className="race-director" aria-label="Direção de prova e clima">
+    <aside className="race-director" aria-label="Direção de prova e estado da pista">
       <section className="director-card">
         <div className="director-head">
-          <h2>Clima e pista</h2>
-          <span>{WEATHER[weather.cond].label}</span>
+          <h2>Estado da pista</h2>
+          <span>Manual</span>
         </div>
         <div className="weather-grid">
-          {(["seco", "nublado", "chuva"] as WeatherCond[]).map((cond) => (
+          {(["seco", "intermediario", "molhado"] as TrackState[]).map((state) => (
             <button
               type="button"
-              key={cond}
-              className={`director-btn${weather.cond === cond ? " active" : ""}`}
-              onClick={() => setWeather(cond)}
+              key={state}
+              className={`director-btn${trackState === state ? " active" : ""}`}
+              onClick={() => setSurface(state)}
             >
-              {WEATHER[cond].icon} {WEATHER[cond].label}
+              {TRACK_STATES[state].label}
             </button>
           ))}
         </div>
-      </section>
-
-      <section className="director-card">
-        <div className="director-head">
-          <h2>Direção de prova</h2>
-          <span>{reason}</span>
-        </div>
-        <div className="flag-grid">
-          <button
-            type="button"
-            className="flag-btn green"
-            onClick={() => setNeutralisation("GREEN")}
-          >
-            Bandeira verde
-          </button>
-          <button
-            type="button"
-            className="flag-btn yellow"
-            onClick={() => setNeutralisation("VSC")}
-          >
-            Virtual SC
-          </button>
-          <button
-            type="button"
-            className="flag-btn yellow"
-            onClick={() => setNeutralisation("SC")}
-          >
-            Safety Car
-          </button>
-          <button
-            type="button"
-            className="flag-btn red"
-            onClick={() => setNeutralisation("RED")}
-          >
-            Bandeira vermelha
-          </button>
-        </div>
-        <button type="button" className="dnf-btn" onClick={triggerDnf}>
-          Simular abandono
-        </button>
       </section>
 
       <section className="director-card driver-card">
@@ -374,19 +308,32 @@ export function RaceDirectorPanel({
                 <dd>{leaderGap}</dd>
               </div>
               <div>
-                <dt>Ritmo</dt>
+                <dt>Skill · modo de condução</dt>
+                <dd>
+                  <select
+                    value={car.skill ?? "NEUTRO"}
+                    onChange={(e) => changePace(e.target.value)}
+                    aria-label="Skill: modo de condução"
+                    title="Trocar o modo de condução do piloto"
+                  >
+                    {SKILLS.map((p) => (
+                      <option key={p} value={p}>
+                        {SKILL_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
+                </dd>
+              </div>
+              <div>
+                <dt>Ritmo atual</dt>
                 <dd>
                   <select
                     value={car.pace ?? "MEDIO"}
-                    onChange={(e) => changePace(e.target.value)}
-                    aria-label="Ritmo"
-                    title="Trocar o ritmo do piloto"
+                    onChange={(e) => changeRhythm(e.target.value)}
+                    aria-label="Ritmo efetivo do piloto"
+                    title="Alterar o ritmo do piloto"
                   >
-                    {PACES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
+                    {PACES.map((p) => <option key={p} value={p}>{PACE_LABELS[p]}</option>)}
                   </select>
                 </dd>
               </div>
@@ -399,28 +346,6 @@ export function RaceDirectorPanel({
                 <span>Volta {lapNow} · {lapPct}%</span>
               </div>
             )}
-            <div className="driver-advice">
-              <b>IA de estratégia</b>
-              <p>{strategyAdvice(car)}</p>
-              <small>
-                Baseada apenas em desgaste, volta e proximidade simulada; não
-                usa telemetria real.
-              </small>
-            </div>
-            <button
-              type="button"
-              className={`dnf-btn${car.retired ? " undo" : ""}`}
-              onClick={toggleDnf}
-              title={
-                car.retired
-                  ? "Reintegrar o piloto à sessão (na corrida retoma do ponto onde parou; no treino volta aos boxes)"
-                  : "Marcar o piloto como abandono (DNF): sai da classificação ativa e para de correr"
-              }
-            >
-              {car.retired
-                ? "↩ Remover abandono (DNF)"
-                : "🏁 Marcar abandono (DNF)"}
-            </button>
             {isRace && car.fin && car.finishTime != null && (
               <p className="driver-extra">
                 Chegada: {fmtTime(car.finishTime)}

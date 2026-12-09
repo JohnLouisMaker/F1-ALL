@@ -1,10 +1,12 @@
+import { useEffect } from "react";
 import { TRACKS } from "../data/tracks";
 import { SES } from "../data/sessions";
 import { S } from "../simulation/engine";
 import { useSimTick } from "../hooks/useSimTick";
-import { draw, uiFlags } from "../ui/canvas-renderer";
+import { draw } from "../ui/canvas-renderer";
 import { emitSim } from "../simulation/simBus";
 import type { SessionName } from "../types";
+import { Icon } from "./Icon";
 
 interface ControlsProps {
   onSelectTrack: (i: number) => void;
@@ -15,68 +17,103 @@ interface ControlsProps {
   onReset: () => void;
   onSimulateAll: () => void;
   onSpeed: (v: number) => void;
-  onOpenPracticeConfig: () => void;
   /** Modo de edição do mapa ativo: a sim está pausada e "Simular tudo"
    *  não pode avançar. */
   mapEdit?: boolean;
+  /** No fluxo de fim de semana, a barra de calendário já é a fonte de
+   *  verdade da sessão atual; evita repetir o mesmo seletor aqui. */
+  weekendActive?: boolean;
 }
 
 /** Barra de pista/sessão + botões de play, velocidade e opções de desenho. */
 export function Controls(props: ControlsProps) {
   useSimTick();
 
+  useEffect(() => {
+    draw();
+    emitSim();
+  }, []);
+
   const goLabel = S.ended
-    ? "▶ Reiniciar"
+    ? "Repetir sessão"
     : S.running
-      ? "⏸ Pausar"
+      ? "Pausar"
       : S.clock > 0
-        ? "▶ Continuar"
-        : "▶ Iniciar";
+        ? "Continuar"
+        : "Iniciar";
+  const goIcon = S.running ? "pause" : "play";
 
   return (
     <>
       <div className="tbar">
-        <div className="sel">
-          <button className="navb" id="prev" title="Pista anterior" onClick={props.onPrevTrack}>
-            ‹
-          </button>
-          <select
-            id="trk"
-            aria-label="Escolher pista"
-            value={TRACKS.indexOf(S.track)}
-            onChange={(e) => props.onSelectTrack(+e.target.value)}
-          >
-            {TRACKS.map((t, i) => (
-              <option key={t.id} value={i}>
-                {`${t.flag} ${t.name} — ${t.city}`}
-              </option>
-            ))}
-          </select>
-          <button className="navb" id="next" title="Próxima pista" onClick={props.onNextTrack}>
-            ›
-          </button>
-        </div>
-        <div className="sess" id="sess" role="tablist" aria-label="Sessão">
-          {SES.map((s) => (
+        <div className="bar-group bar-track">
+          <span className="bar-label">Circuito</span>
+          <div className="sel">
             <button
-              key={s}
-              data-s={s}
-              role="tab"
-              className={S.session === s ? "on" : ""}
-              onClick={() => props.onSelectSession(s)}
+              className="navb"
+              id="prev"
+              title="Pista anterior (←)"
+              aria-label="Pista anterior"
+              onClick={props.onPrevTrack}
             >
-              {s}
+              <Icon name="arrow-left" />
             </button>
-          ))}
+            <select
+              id="trk"
+              aria-label="Escolher pista"
+              value={TRACKS.indexOf(S.track)}
+              onChange={(e) => props.onSelectTrack(+e.target.value)}
+            >
+              {TRACKS.map((t, i) => (
+                <option key={t.id} value={i}>
+                  {`${t.flag} ${t.name} — ${t.city}`}
+                </option>
+              ))}
+            </select>
+            <button
+              className="navb"
+              id="next"
+              title="Próxima pista (→)"
+              aria-label="Próxima pista"
+              onClick={props.onNextTrack}
+            >
+              <Icon name="arrow-right" />
+            </button>
+          </div>
         </div>
+        {!props.weekendActive && (
+          <div className="bar-group bar-session">
+            <span className="bar-label">Sessão</span>
+            <div className="sess" id="sess" role="tablist" aria-label="Sessão">
+              {SES.map((s, i) => (
+                <button
+                  key={s}
+                  data-s={s}
+                  role="tab"
+                  aria-selected={S.session === s}
+                  title={`${s} (tecla ${i + 1})`}
+                  className={S.session === s ? "on" : ""}
+                  onClick={() => props.onSelectSession(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="ctrl">
-        <button className="btn primary" id="go" onClick={props.onTogglePlay}>
+        <button
+          className={`btn primary play-btn${S.running ? " is-paused" : ""}`}
+          id="go"
+          onClick={props.onTogglePlay}
+        >
+          <Icon name={goIcon} />
           {goLabel}
         </button>
         <button className="btn" id="rst" onClick={props.onReset}>
-          ↺ Reiniciar
+          <Icon name="refresh" /> Reiniciar
         </button>
         <button
           className="btn soft"
@@ -89,18 +126,8 @@ export function Controls(props: ControlsProps) {
           onClick={props.onSimulateAll}
           disabled={props.mapEdit}
         >
-          ⏭ Simular tudo
+          Simular tudo
         </button>
-        {S.type === "practice" && (
-          <button
-            className="btn"
-            id="cfgPractice"
-            title="Configurar duração, voltas, clima e temperaturas do treino"
-            onClick={props.onOpenPracticeConfig}
-          >
-            ⚙ Configurar treino
-          </button>
-        )}
         <span className="spacer"></span>
         <label className="spd">
           Velocidade
@@ -111,32 +138,6 @@ export function Controls(props: ControlsProps) {
             <option value={60}>60x</option>
             <option value={200}>200x</option>
           </select>
-        </label>
-        <label className="chk">
-          <input
-            type="checkbox"
-            id="lbl"
-            checked={uiFlags.showNames}
-            onChange={(e) => {
-              uiFlags.showNames = e.target.checked;
-              draw();
-              emitSim();
-            }}
-          />
-          nomes
-        </label>
-        <label className="chk">
-          <input
-            type="checkbox"
-            id="sec"
-            checked={uiFlags.showSectors}
-            onChange={(e) => {
-              uiFlags.showSectors = e.target.checked;
-              draw();
-              emitSim();
-            }}
-          />
-          setores
         </label>
       </div>
     </>

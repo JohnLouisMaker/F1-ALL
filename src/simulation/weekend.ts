@@ -3,18 +3,11 @@
 // configurações existentes de PracticeConfigs (f1rc:practice-config).
 // Cada sessão tem clima próprio (automático ou manual); o clima pode
 // ser copiado de uma sessão para outra.
-import { lapsFor } from "./engine";
-import {
-  PRACTICE_WEATHER_LABELS,
-} from "./practice-config";
-import {
-  sanitizeManualSteps,
-  validateManualSteps,
-} from "./weather";
 import type {
   ManualWeatherStep,
   PracticeConfig,
   QualyConfig,
+  QualyStageResult,
   RaceSessionConfig,
   SessionWeather,
   Track,
@@ -23,32 +16,33 @@ import type {
   WeekendFormat,
   WeekendState,
 } from "../types";
+import { lapsFor } from "./engine";
+import { PRACTICE_WEATHER_LABELS } from "./practice-config";
+import { sanitizeManualSteps, validateManualSteps } from "./weather";
 
 export const WEEKEND_KEY = "weekend";
 
 /** Calendário do fim de semana por formato. A classificação sprint
  *  usa a sessão "Qualy" (não existe tipo distinto de sprint quali). */
-export function weekendCalendar(
-  format: WeekendFormat,
-): WeekendCalendarEntry[] {
+export function weekendCalendar(format: WeekendFormat): WeekendCalendarEntry[] {
   if (format === "sprint") {
     return [
       { id: "TL1", session: "TL1", label: "Treino Livre 1", short: "FP1" },
       {
         id: "SQ",
         session: "Qualy",
-        label: "Classificação Sprint",
-        short: "SQ",
+        label: "Sprint Qualifying",
+        short: "SQ1–SQ3",
         sprint: true,
       },
       {
         id: "SPRINT",
         session: "Sprint",
-        label: "Corrida Sprint",
+        label: "Sprint",
         short: "SPRINT",
         sprint: true,
       },
-      { id: "Q", session: "Qualy", label: "Classificação", short: "QUALY" },
+      { id: "Q", session: "Qualy", label: "Qualifying", short: "Q1–Q3" },
       { id: "RACE", session: "Corrida", label: "Corrida", short: "RACE" },
     ];
   }
@@ -61,7 +55,12 @@ export function weekendCalendar(
   ];
 }
 
-const clampNum = (v: unknown, min: number, max: number, dflt: number): number => {
+const clampNum = (
+  v: unknown,
+  min: number,
+  max: number,
+  dflt: number,
+): number => {
   const n = typeof v === "number" && Number.isFinite(v) ? v : dflt;
   return Math.max(min, Math.min(max, n));
 };
@@ -110,9 +109,7 @@ export function weatherFromPractice(cfg: PracticeConfig): SessionWeather {
     rainProbability: cfg.rainProbability,
     rainStartMin: cfg.rainStartMin,
     rainEndMin: cfg.rainEndMin,
-    steps: cfg.manualSteps
-      ? sanitizeManualSteps(cfg.manualSteps)
-      : undefined,
+    steps: cfg.manualSteps ? sanitizeManualSteps(cfg.manualSteps) : undefined,
   };
 }
 
@@ -133,9 +130,7 @@ export function applyWeatherToPractice(
     rainStartMin: w.rainStartMin,
     rainEndMin: w.rainEndMin,
     manualSteps:
-      w.mode === "manual" && w.steps
-        ? sanitizeManualSteps(w.steps)
-        : undefined,
+      w.mode === "manual" && w.steps ? sanitizeManualSteps(w.steps) : undefined,
   };
   if (w.mode !== "manual") next.manualSteps = undefined;
   return next;
@@ -170,8 +165,7 @@ function sanitizeSessionWeather(w: unknown): SessionWeather {
       out.rainEndMin = end;
     }
   }
-  if (out.mode === "manual")
-    out.steps = sanitizeManualSteps(o.steps);
+  if (out.mode === "manual") out.steps = sanitizeManualSteps(o.steps);
   return out;
 }
 
@@ -212,13 +206,31 @@ export function sanitizeWeekendState(s: unknown): WeekendState | null {
   const config = sanitizeWeekendConfig(o.config);
   const cal = weekendCalendar(config.format);
   const results = Array.isArray(o.results)
-    ? (o.results as WeekendState["results"]).filter(
-        (r) =>
-          r &&
-          typeof r.id === "string" &&
-          cal.some((e) => e.id === r.id) &&
-          Array.isArray(r.order),
-      )
+    ? (o.results as WeekendState["results"])
+        .filter(
+          (r) =>
+            r &&
+            typeof r.id === "string" &&
+            cal.some((e) => e.id === r.id) &&
+            Array.isArray(r.order),
+        )
+        .map((r) => ({
+          ...r,
+          qualifyingStages: Array.isArray(r.qualifyingStages)
+            ? r.qualifyingStages.filter(
+                (stage): stage is QualyStageResult =>
+                  stage != null &&
+                  (stage.stage === 1 ||
+                    stage.stage === 2 ||
+                    stage.stage === 3) &&
+                  Array.isArray(stage.order) &&
+                  stage.times != null &&
+                  typeof stage.times === "object" &&
+                  stage.laps != null &&
+                  typeof stage.laps === "object",
+              )
+            : undefined,
+        }))
     : [];
   return {
     config,
@@ -285,7 +297,11 @@ export function validateWeekendConfig(
   )
     errs.push("Escolha um circuito válido.");
   const checkQualy = (q: QualyConfig, label: string) => {
-    if (!Number.isFinite(q.durationMin) || q.durationMin < 1 || q.durationMin > 120)
+    if (
+      !Number.isFinite(q.durationMin) ||
+      q.durationMin < 1 ||
+      q.durationMin > 120
+    )
       errs.push(`${label}: duração deve ser entre 1 e 120 minutos.`);
     validateSessionWeather(q.weather, q.durationMin).forEach((e) =>
       errs.push(`${label}: ${e}`),

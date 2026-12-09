@@ -49,8 +49,15 @@ const DNF_REASONS = ["Falha mecânica", "Problema hidráulico", "Falha no motor"
 
 // Sorteia um abandono por volta (mesma fórmula do original: carros mais fracos
 // quebram mais). Devolve { reason } ou null.
-export function maybeRetire(car: Car, _lap: number): { reason: string } | null {
-  const rel = 0.00032 + Math.pow(Math.max(0, 92 - TEAMS[car.ti].car), 2) * 4.5e-7;
+export function maybeRetire(car: Car, lap: number): { reason: string } | null {
+  const base = 0.00008 + Math.pow(Math.max(0, 92 - TEAMS[car.ti].car), 2) * 1.5e-7;
+  const skillFactor = car.skill === "PUSHING" ? 1.2 : car.skill === "GERENCIANDO_PNEU" ? 0.78 : 1;
+  const paceFactor = car.pace === "EXCELENTE" ? 1.16 : car.pace === "PESSIMO" ? 0.9 : 1;
+  // Abaixo de 50% o desgaste não adiciona risco relevante. A partir daí,
+  // o risco cresce gradualmente, sem transformar o erro em evento garantido.
+  const wearFactor = car.wear < 0.5 ? 1 : 1 + (car.wear - 0.5) * 2.4;
+  const lapFactor = lap >= 22 && lap <= 25 ? 1.35 : 1;
+  const rel = base * skillFactor * paceFactor * wearFactor * lapFactor;
   if (Math.random() < rel) {
     return { reason: DNF_REASONS[Math.floor(Math.random() * DNF_REASONS.length)] };
   }

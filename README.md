@@ -7,6 +7,23 @@ pilotos.
 
 ![Preview](preview.png)
 
+## Design
+
+A interface usa o **Taste Skill 2.5** (`design-taste-frontend`), instalado no
+projeto em `.agents/skills/design-taste-frontend` com o CLI `skills`:
+
+```bash
+npx skills add Leonxlnx/taste-skill
+```
+
+O refresh visual trouxe uma tipografia de transmissão (Barlow Condensed +
+Inter + JetBrains Mono), um cabeçalho mais compacto com contexto da sessão,
+torre de tempos mais legível (linha do líder, piloto selecionado, pneu,
+delta e volta rápida), barra de controle em duas linhas, HUD de pista
+redimensionável, cartões de clima/direção com estados mais claros e o menu
+de fim de semana em uma folha mais larga. Tudo continua funcionando nos
+temas escuro e claro e no layout de 320 px a 1680 px.
+
 ## Como rodar
 
 Precisa do Node 18+ instalado.
@@ -67,9 +84,9 @@ npm run preview
   muda ritmo e desgaste (chuva mais forte custa mais tempo por volta) e a
   IA de treino reage a tudo — antecipa a chuva, adia saída com pista
   quente ou lotada e respeita o limite de voltas.
-- **Fim de semana de corrida**: ao abrir o app, o menu **🏁 Fim de semana**
-  (também no cabeçalho) permite criar um fim de semana novo ou continuar o
-  salvo. Etapas: escolher um dos 24 circuitos (com comprimento, tempo de
+- **Fim de semana de corrida**: na primeira visita o menu **🏁 Fim de semana**
+  abre sozinho; depois fica no cabeçalho e permite criar um fim de semana novo
+  ou continuar o salvo. Etapas: escolher um dos 24 circuitos (com comprimento, tempo de
   pole e voltas padrão), formato **Tradicional** (FP1, FP2, FP3,
   Classificação, Corrida) ou **Com Sprint** (FP1, Classificação Sprint,
   Corrida Sprint, Classificação, Corrida), configurar cada sessão
@@ -421,9 +438,15 @@ f1-race-control/
 ## Preferências salvas
 
 As preferências (pista, sessão, velocidade, tema, força, **nomes** e **logos** de equipes
-e pilotos, **configuração dos treinos livres**, **fim de semana**) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
-versão anterior em JavaScript puro, então os ajustes de quem já usava o painel
-continuam valendo.
+e pilotos, **configuração dos treinos livres**, **fim de semana**, **nomes/setores
+no mapa** e se o menu de fim de semana já foi visto) ficam no `localStorage` sob as
+chaves `f1rc:*` — as mesmas da versão anterior em JavaScript puro, então os ajustes
+de quem já usava o painel continuam valendo.
+
+O menu **🏁 Fim de semana** abre sozinho apenas na primeira visita (ou com
+`?menu=1`). Depois disso ele fica no botão do cabeçalho, sem bloquear o
+simulador a cada recarga. Para abrir o simulador direto, sem o menu, use
+`?nomenu=1`.
 
 ## Dados e modelo
 

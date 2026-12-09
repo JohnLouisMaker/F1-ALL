@@ -7,7 +7,7 @@ import { directorOnRetirement, directorRandomCheck } from "../ai/race-director";
 import { nextCompound } from "../ai/strategy-agent";
 import { TEAMS } from "../data/teams";
 import { TRACKS } from "../data/tracks";
-import type { Car, SessionState } from "../types";
+import type { Car, QualyStageResult, SessionState } from "../types";
 import { events, maybeRetire, tickNeutralisation } from "./events";
 import { tyreOffset, tyreWear } from "./tyres";
 import {
@@ -37,6 +37,11 @@ export const S: SessionState = {
   _endDrawn: false,
   wxChanged: false,
   manualOrder: null,
+  qualyStage: 0,
+  qualyDurationMin: 18,
+  qualyParticipants: [],
+  qualyStages: [],
+  qualyFinalOrder: null,
 };
 
 export const fmtTime = (s: number | null | undefined): string =>
@@ -64,6 +69,13 @@ export const gauss = (sd = 1): number => {
   while (!v) v = Math.random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sd;
 };
+
+/** Troca manual instantânea de composto, inclusive durante a corrida. */
+export function changeTyre(c: Car, tyre: Car["tyre"]): void {
+  if (c.retired || c.fin) return;
+  c.tyre = tyre;
+  c.wear = 0;
+}
 
 export const clamp = (v: number, a: number, b: number): number =>
   Math.max(a, Math.min(b, v));
@@ -108,10 +120,32 @@ export function basePace(
 }
 
 export function paceForLap(c: Car): number {
+  const skill = c.skill ?? "NEUTRO";
+  const pace = c.pace ?? "MEDIO";
+  const paceDelta: Record<NonNullable<Car["pace"]>, number> = {
+    PESSIMO: 0.82,
+    RUIM: 0.42,
+    MEDIO: 0,
+    BOM: -0.3,
+    EXCELENTE: -0.62,
+  };
+  const paceRisk: Record<NonNullable<Car["pace"]>, number> = {
+    PESSIMO: 0.72,
+    RUIM: 0.86,
+    MEDIO: 1,
+    BOM: 1.14,
+    EXCELENTE: 1.32,
+  };
+  const skillRisk =
+    skill === "PUSHING" ? 1.25 : skill === "GERENCIANDO_PNEU" ? 0.7 : 1;
+  const controlError = 0.045 * paceRisk[pace] * skillRisk;
   const race = S.type === "race";
   if (!race) {
     let t =
-      basePace(c, S.type) + (S.session === "Qualy" ? gauss(0.11) : gauss(0.16));
+      basePace(c, S.type) +
+      paceDelta[pace] +
+      (S.session === "Qualy" ? gauss(0.11) : gauss(0.16)) +
+      gauss(controlError);
     if (S.type === "practice" && c.pr) {
       // Composto e desgaste passam a contar no treino (leve).
       t += tyreOffset(c.tyre) + c.wear * 0.8 + tempPace();
@@ -129,6 +163,8 @@ export function paceForLap(c: Car): number {
     S.session === "Sprint" ? 0.55 * (1 - lapFrac) : 1.65 * (1 - lapFrac);
   let t =
     basePace(c, "race") +
+    paceDelta[pace] +
+    gauss(controlError) +
     fuel +
     tyreOffset(c.tyre) +
     c.wear * 1.45 +
@@ -150,6 +186,10 @@ export function step(dt: number): void {
   if (isRace) directorRandomCheck(S, dt);
   if (!isRace && S.clock >= S.dur) {
     S.clock = S.dur;
+    if (S.type === "qualy" && S.qualyStage < 3) {
+      advanceQualyStage();
+      return;
+    }
     endSession();
     return;
   }
@@ -167,8 +207,11 @@ export function step(dt: number): void {
     }
   }
   // ordem para tráfego
+  const activeKeys = S.type === "qualy" ? new Set(S.qualyParticipants) : null;
   const running = S.cars
-    .filter((c) => !c.retired && !c.fin)
+    .filter(
+      (c) => !c.retired && !c.fin && (!activeKeys || activeKeys.has(carKey(c))),
+    )
     .sort((a, b) => b.p - a.p);
   const leadFloor0 = running.length ? Math.floor(running[0].p) : -1;
   for (let i = 0; i < running.length; i++) {
@@ -239,12 +282,25 @@ export function step(dt: number): void {
 
 export function onLap(c: Car, lap: number): void {
   const isRace = S.type === "race";
+  const skill = c.skill ?? "NEUTRO";
+  const pace = c.pace ?? "MEDIO";
+  const paceWear: Record<NonNullable<Car["pace"]>, number> = {
+    PESSIMO: 0.72,
+    RUIM: 0.86,
+    MEDIO: 1,
+    BOM: 1.16,
+    EXCELENTE: 1.34,
+  };
   if (!isRace) {
     if (S.type === "practice" && c.pr) {
       // Transição de estado do treino (saída -> pista -> entrada -> boxes).
       practiceLapDone(c, S.clock, S.dur);
       // Desgaste passa a contar no treino (leve).
-      c.wear += tyreWear(c.tyre) * weatherWearFactor() * tempWearFactor();
+      c.wear +=
+        tyreWear(c.tyre) *
+        weatherWearFactor() *
+        tempWearFactor() *
+        paceWear[pace];
     }
     c.lt = paceForLap(c);
     return;
@@ -263,7 +319,7 @@ export function onLap(c: Car, lap: number): void {
     return;
   }
   // desgaste / pit stop (decidido pelo agente de pit)
-  c.wear += tyreWear(c.tyre) * weatherWearFactor();
+  c.wear += tyreWear(c.tyre) * weatherWearFactor() * paceWear[pace];
   if (
     shouldPit(c, {
       lap,
@@ -290,12 +346,71 @@ export function finishCar(c: Car): void {
 
 export function endSession(): void {
   if (S.ended) return;
+  if (S.type === "qualy" && S.qualyStage === 3) {
+    const finalOrder = order();
+    const finalStage: QualyStageResult = {
+      stage: 3,
+      order: finalOrder.map(carKey),
+      times: Object.fromEntries(finalOrder.map((c) => [carKey(c), c.best])),
+      laps: Object.fromEntries(finalOrder.map((c) => [carKey(c), [...c.laps]])),
+    };
+    S.qualyStages.push(finalStage);
+    const q1Eliminated = S.qualyStages[0]?.order.slice(16) ?? [];
+    const q2Eliminated = S.qualyStages[1]?.order.slice(10) ?? [];
+    S.qualyFinalOrder = [...finalStage.order, ...q2Eliminated, ...q1Eliminated];
+  }
   S.ended = true;
   S.running = false;
   // Fim do treino: todo mundo volta aos boxes.
   if (S.type === "practice") {
     for (const c of S.cars) if (c.pr) c.pr.pit = "in";
   }
+}
+
+const carKey = (c: Car): string => `${c.ti}-${c.di}`;
+
+/** Fecha a etapa atual, elimina quem ficou fora do corte e prepara a próxima. */
+function advanceQualyStage(): void {
+  const stage = S.qualyStage as 1 | 2 | 3;
+  const stageOrder = order();
+  const snapshot: QualyStageResult = {
+    stage,
+    order: stageOrder.map(carKey),
+    times: Object.fromEntries(stageOrder.map((c) => [carKey(c), c.best])),
+    laps: Object.fromEntries(stageOrder.map((c) => [carKey(c), [...c.laps]])),
+  };
+  S.qualyStages.push(snapshot);
+
+  const survivorsCount = stage === 1 ? 16 : 10;
+  const nextCars = stageOrder.slice(0, survivorsCount);
+  const nextKeys = new Set(nextCars.map(carKey));
+  const allKeys = new Set(S.qualyParticipants);
+  S.qualyParticipants = nextCars.map(carKey);
+
+  // Os eliminados deixam a pista; os classificados iniciam a etapa seguinte
+  // com uma nova tentativa, sem apagar os snapshots já registrados.
+  for (const c of S.cars) {
+    if (!allKeys.has(carKey(c))) continue;
+    if (!nextKeys.has(carKey(c))) {
+      c.p = -1;
+      c.floor = -1;
+      continue;
+    }
+    c.p = 0;
+    c.floor = 0;
+    c.lapStart = 0;
+    c.best = null;
+    c.last = null;
+    c.laps = [];
+    c.startDelay = Math.random() * 0.6;
+  }
+
+  S.qualyStage = (stage + 1) as 2 | 3;
+  S.clock = 0;
+  // Durações padrão equivalentes a 18/15/12 min; o ajuste configurado
+  // para a classificação escala as três etapas sem mudar essa diferença.
+  const baseMin = S.qualyDurationMin;
+  S.dur = Math.max(1, baseMin - (S.qualyStage - 1) * 3) * 60;
 }
 
 export function order(): Car[] {
@@ -305,8 +420,23 @@ export function order(): Car[] {
   // e vão para o fim, com os tempos registrados preservados. A ordem
   // manual, quando ativa, vale só para os pilotos em atividade.
   if (!isRace) {
-    const retired = S.cars.filter((c) => c.retired).sort(byBest);
-    const active = S.cars.filter((c) => !c.retired);
+    if (S.type === "qualy" && S.ended && S.qualyFinalOrder) {
+      const byKey = new Map(S.cars.map((c) => [carKey(c), c]));
+      return S.qualyFinalOrder.flatMap((key) => {
+        const c = byKey.get(key);
+        return c ? [c] : [];
+      });
+    }
+    const participants =
+      S.type === "qualy" && S.qualyStage > 0
+        ? new Set(S.qualyParticipants)
+        : null;
+    const eligible = S.cars.filter(
+      (c) => !participants || participants.has(carKey(c)),
+    );
+    if (S.type === "qualy") return eligible.sort(byBest);
+    const retired = eligible.filter((c) => c.retired).sort(byBest);
+    const active = eligible.filter((c) => !c.retired);
     if (S.manualOrder) {
       const byKey = new Map(active.map((c) => [`${c.ti}-${c.di}`, c]));
       const listed: Car[] = [];

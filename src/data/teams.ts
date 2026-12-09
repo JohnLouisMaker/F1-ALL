@@ -5,7 +5,7 @@ export const BASE_TEAMS: Team[] = [
   {
     name: "McLaren",
     color: "#FF8000",
-    car: 96,
+    car: 93,
     d: [
       { code: "NOR", name: "Lando Norris", num: 4, r: 93 },
       { code: "PIA", name: "Oscar Piastri", num: 81, r: 91 },
@@ -14,7 +14,7 @@ export const BASE_TEAMS: Team[] = [
   {
     name: "Ferrari",
     color: "#E8002D",
-    car: 93,
+    car: 94,
     d: [
       { code: "LEC", name: "Charles Leclerc", num: 16, r: 92 },
       { code: "HAM", name: "Lewis Hamilton", num: 44, r: 91 },
@@ -23,7 +23,7 @@ export const BASE_TEAMS: Team[] = [
   {
     name: "Mercedes",
     color: "#27F4D2",
-    car: 92,
+    car: 94,
     d: [
       { code: "RUS", name: "George Russell", num: 63, r: 90 },
       { code: "ANT", name: "Kimi Antonelli", num: 12, r: 85 },
@@ -31,8 +31,8 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Red Bull",
-    color: "#3671C6",
-    car: 90,
+    color: "#0400fd",
+    car: 94,
     d: [
       { code: "VER", name: "Max Verstappen", num: 1, r: 97 },
       { code: "HAD", name: "Isack Hadjar", num: 6, r: 78 },
@@ -40,8 +40,8 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Williams",
-    color: "#64C4FF",
-    car: 80,
+    color: "#0066ff",
+    car: 92,
     d: [
       { code: "ALB", name: "Alex Albon", num: 23, r: 85 },
       { code: "SAI", name: "Carlos Sainz", num: 55, r: 86 },
@@ -49,8 +49,8 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Aston Martin",
-    color: "#229971",
-    car: 78,
+    color: "#09865d",
+    car: 93,
     d: [
       { code: "ALO", name: "Fernando Alonso", num: 14, r: 91 },
       { code: "STR", name: "Lance Stroll", num: 18, r: 75 },
@@ -58,8 +58,8 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Racing Bulls",
-    color: "#6692FF",
-    car: 76,
+    color: "#a6bcf6",
+    car: 92,
     d: [
       { code: "LAW", name: "Liam Lawson", num: 30, r: 79 },
       { code: "LIN", name: "Arvid Lindblad", num: 41, r: 74 },
@@ -68,7 +68,7 @@ export const BASE_TEAMS: Team[] = [
   {
     name: "Haas",
     color: "#B6BABD",
-    car: 74,
+    car: 93,
     d: [
       { code: "OCO", name: "Esteban Ocon", num: 31, r: 81 },
       { code: "BEA", name: "Oliver Bearman", num: 87, r: 80 },
@@ -76,8 +76,8 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Audi",
-    color: "#A8A8B4",
-    car: 72,
+    color: "#00ff1a",
+    car: 92,
     d: [
       { code: "HUL", name: "Nico Hülkenberg", num: 27, r: 82 },
       { code: "BOR", name: "Gabriel Bortoleto", num: 5, r: 76 },
@@ -86,7 +86,7 @@ export const BASE_TEAMS: Team[] = [
   {
     name: "Alpine",
     color: "#FF87BC",
-    car: 70,
+    car: 94,
     d: [
       { code: "GAS", name: "Pierre Gasly", num: 10, r: 82 },
       { code: "COL", name: "Franco Colapinto", num: 43, r: 76 },
@@ -94,7 +94,7 @@ export const BASE_TEAMS: Team[] = [
   },
   {
     name: "Cadillac",
-    color: "#C9A227",
+    color: "#f6ff00",
     car: 62,
     d: [
       { code: "PER", name: "Sergio Pérez", num: 11, r: 79 },

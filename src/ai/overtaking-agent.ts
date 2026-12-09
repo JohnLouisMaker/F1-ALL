@@ -19,6 +19,8 @@ export function overtakeLunge(
 ): boolean {
   if (!ahead || gapSeconds == null || gapSeconds > 0.35) return false;
   const speedEdge = Math.max(0, ahead.lt - car.lt);
-  const rate = 0.003 + Math.min(0.008, speedEdge * 0.015);
+  // Ultrapassagens espontâneas são raras; a posição ainda pode mudar por
+  // ritmo, DRS e ações manuais sem transformar cada volta em uma disputa.
+  const rate = 0.0008 + Math.min(0.003, speedEdge * 0.006);
   return Math.random() < rate * dt * 4;
 }

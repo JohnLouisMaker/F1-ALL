@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SES_META } from "../data/teams";
 import { useSimTick } from "../hooks/useSimTick";
 import { fastestLapText } from "../simulation/derived";
-import { S, clamp, mins, order } from "../simulation/engine";
+import { S, clamp, order } from "../simulation/engine";
 import {
   carKey,
   dragCarToTrackFraction,
@@ -12,6 +12,7 @@ import {
   trackRank,
 } from "../simulation/positions";
 import { emitSim } from "../simulation/simBus";
+import { store } from "../services/storage";
 import type { Car } from "../types";
 import {
   bindCanvas,
@@ -27,8 +28,7 @@ import {
   zoomBy,
   zoomBySmooth,
 } from "../ui/canvas-renderer";
-import { WeatherBadge } from "./WeatherBadge";
-import { DriverControlPanel } from "./DriverControlPanel";
+import { Icon } from "./Icon";
 
 interface TrackCanvasProps {
   cleanMode: boolean;
@@ -45,7 +45,7 @@ interface TrackCanvasProps {
   lights: number;
 }
 
-/** Pista em canvas + selos (pista, sessão, clima, relógio). O desenho é
+/** Pista em canvas + selos (pista, sessão, estado da pista, relógio). O desenho é
  * imperativo (canvas-renderer); os selos são React e atualizam a cada tick.
  * A pista aceita roda do mouse para zoom (suave) e arrastar para mover. */
 export function TrackCanvas({
@@ -69,8 +69,6 @@ export function TrackCanvas({
   // Posições digitadas na faixa de edição (sincronizadas ao selecionar).
   const [trackPos, setTrackPos] = useState("");
   const [classPos, setClassPos] = useState("");
-  const [driverConfigKey, setDriverConfigKey] = useState<string | null>(null);
-  const driverConfigCar = driverConfigKey ? (S.cars.find(c => carKey(c) === driverConfigKey) ?? null) : null;
   useSimTick();
 
   const selectedCar = selectedKey
@@ -209,7 +207,6 @@ export function TrackCanvas({
           const hit = hitCar(p.x, p.y);
           if (hit) {
             dragCar = hit;
-            setDriverConfigKey(carKey(hit));
             // No modo de edição do mapa, clicar na bolinha seleciona
             // o carro (além de começar o arrastar).
             if (mapEditRef.current) onSelect(carKey(hit));
@@ -304,7 +301,6 @@ export function TrackCanvas({
   const meta = SES_META[S.session];
   return (
     <div className="cwrap" style={{position:"relative"}}>
-      {driverConfigCar && <DriverControlPanel car={driverConfigCar} onClose={() => setDriverConfigKey(null)} />}
       {lights > 0 && (
         <div className="start-lights" aria-label="Semáforo de largada">
           {[0, 1, 2, 3, 4].map((i) => (
@@ -323,26 +319,8 @@ export function TrackCanvas({
           if (Date.now() - carDragEndedAtRef.current < 600) return;
           resetView();
         }}
-        title="Clique numa bolinha para configurar o piloto · Arraste para mover · Roda para zoom · Duplo clique: ajustar"
+        title="Clique numa bolinha para selecionar o piloto · Arraste para mover · Roda para zoom · Duplo clique: ajustar"
       ></canvas>
-      <div className="ov ovtl">
-        <span className="badge">
-          <span className="f" id="flag">
-            {S.track.flag}
-          </span>
-          <span id="tn">{S.track.name}</span>
-        </span>
-        <span className="badge" id="sessBadge">
-          {meta.badge}
-        </span>
-        <WeatherBadge />
-      </div>
-      <div className="ov ovtr">
-        <div className="clock">
-          <b id="clock">{mins(Math.max(0, S.clock))}</b>
-          <span id="clockLbl">decorrido</span>
-        </div>
-      </div>
       {mapEdit && (
         <div className="map-edit-strip">
           <span className="mes-car">
@@ -396,33 +374,11 @@ export function TrackCanvas({
             onClick={onToggleMapEdit}
             title="Sair do modo de edição do mapa"
           >
-            ✓ Concluir
+            <Icon name="check" /> Concluir
           </button>
         </div>
       )}
       <div className="track-options">
-        <div className="opt-group">
-          <button
-            type="button"
-            className={uiFlags.showNames ? "active" : ""}
-            onClick={() => {
-              uiFlags.showNames = !uiFlags.showNames;
-              draw();
-            }}
-          >
-            Nomes
-          </button>
-          <button
-            type="button"
-            className={uiFlags.showSectors ? "active" : ""}
-            onClick={() => {
-              uiFlags.showSectors = !uiFlags.showSectors;
-              draw();
-            }}
-          >
-            Setores
-          </button>
-        </div>
         <div className="opt-group opt-zoom">
           <button
             type="button"
@@ -430,7 +386,7 @@ export function TrackCanvas({
             title="Diminuir zoom"
             onClick={() => zoomBySmooth(1 / 1.25)}
           >
-            −
+            <Icon name="zoom-out" />
           </button>
           <input
             aria-label="Zoom da pista"
@@ -446,7 +402,7 @@ export function TrackCanvas({
             title="Aumentar zoom"
             onClick={() => zoomBySmooth(1.25)}
           >
-            ＋
+            <Icon name="zoom-in" />
           </button>
           <span className="zoom-pct">{zoomPct}%</span>
           <button
@@ -456,7 +412,7 @@ export function TrackCanvas({
             title="Ajustar pista à tela (duplo clique)"
             onClick={() => resetView()}
           >
-            ⟲
+            <Icon name="refresh" />
           </button>
         </div>
         {(S.type === "practice" || S.type === "race") && (
@@ -471,7 +427,7 @@ export function TrackCanvas({
               }
               onClick={onToggleMapEdit}
             >
-              ✎ Editar
+              <Icon name="pencil" /> Editar
             </button>
           </div>
         )}
@@ -489,12 +445,12 @@ export function TrackCanvas({
       <div className="view-hint">
         {mapEdit ? (
           <span>
-            ✎ edição no mapa: simulação pausada · clique numa bolinha para
+            Edição no mapa: simulação pausada · clique numa bolinha para
             selecionar · arraste para mover
           </span>
         ) : (
           <span>
-            🖱 arraste para mover · roda para zoom · arraste uma bolinha para
+            Arraste para mover · roda para zoom · arraste uma bolinha para
             mover o carro · F: só pista
           </span>
         )}
@@ -506,7 +462,7 @@ export function TrackCanvas({
           title="Voltar à tela completa (F ou Esc)"
           onClick={onToggleClean}
         >
-          ✕ Sair da tela limpa
+          <Icon name="close" /> Sair da tela limpa
         </button>
       )}
       <div className="ov ovbl">

@@ -262,7 +262,7 @@ export function TeamLogoDialog({
             </>
           ) : (
             <div className="logo-empty">
-              <b>🖼</b>
+              <b>Imagem</b>
               <span>{busy ? "Carregando…" : "Nenhuma imagem"}</span>
               <small>Escolha um arquivo abaixo</small>
             </div>

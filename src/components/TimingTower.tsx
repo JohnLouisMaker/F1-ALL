@@ -1,4 +1,5 @@
 import {
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -21,6 +22,8 @@ interface TimingTowerProps {
    *  referência das setas de ganho/perda. O App a fixa em cada reset,
    *  então sobrevive a idas à página de equipes e a edições manuais. */
   startOrder: string[];
+  /** Piloto selecionado (chave "ti-di")): destaca a linha na torre. */
+  selectedKey?: string | null;
 }
 
 /** Torre de tempos ao vivo: posição, piloto, pneu, diferença e melhor volta.
@@ -32,6 +35,7 @@ export function TimingTower({
   editMode,
   onSelect,
   startOrder,
+  selectedKey,
 }: TimingTowerProps) {
   useSimTick();
   const [difMode, setDifMode] = useState<DifMode>("leader");
@@ -39,6 +43,9 @@ export function TimingTower({
   const [dragDy, setDragDy] = useState(0);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const towerRef = useRef<HTMLDivElement>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  const previousRowTops = useRef(new Map<string, number>());
+  const rowAnimations = useRef(new Map<string, Animation>());
   const dragRef = useRef<{
     key: string;
     car: Car;
@@ -64,6 +71,40 @@ export function TimingTower({
     null,
   );
   const leader = o[0];
+
+  // FLIP: conserva a posição anterior de cada piloto e anima a diferença
+  // quando a ordem muda, fazendo o nome subir/descer com a linha inteira.
+  useLayoutEffect(() => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const nextTops = new Map<string, number>();
+
+    for (const [key, row] of rowRefs.current) {
+      const top = row.getBoundingClientRect().top;
+      nextTops.set(key, top);
+      const previousTop = previousRowTops.current.get(key);
+      const deltaY = previousTop == null ? 0 : previousTop - top;
+
+      rowAnimations.current.get(key)?.cancel();
+      if (!reducedMotion && Math.abs(deltaY) > 1 && !row.classList.contains("dragging")) {
+        rowAnimations.current.set(
+          key,
+          row.animate(
+            [
+              { transform: `translateY(${deltaY}px)` },
+              { transform: "translateY(0)" },
+            ],
+            {
+              duration: 420,
+              easing: "cubic-bezier(.22, .8, .25, 1)",
+              fill: "none",
+            },
+          ),
+        );
+      }
+    }
+
+    previousRowTops.current = nextTops;
+  });
 
   // Linhas que podem receber a linha de inserção: móveis, sem a arrastada.
   const remainingKeys = o
@@ -261,8 +302,12 @@ export function TimingTower({
             : undefined;
           return (
             <div
-              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}`}
+              className={`trow${i === 0 ? " lead" : ""}${editable && movable ? " editable" : ""}${isDragged ? " dragging" : ""}${isDropBefore ? " drop-before" : ""}${isDropAfter ? " drop-after" : ""}${selectedKey === key ? " selected" : ""}${c.retired ? " retired" : ""}`}
               key={key}
+              ref={(row) => {
+                if (row) rowRefs.current.set(key, row);
+                else rowRefs.current.delete(key);
+              }}
               data-key={key}
               data-movable={movable ? "1" : "0"}
               style={rowStyle}
@@ -284,7 +329,7 @@ export function TimingTower({
                 <TeamAvatar
                   logo={c.logo}
                   color={c.col}
-                  size={24}
+                  size={20}
                   className="tlogo"
                 />
               ) : (
@@ -296,6 +341,9 @@ export function TimingTower({
                   {S.type === "practice" && !c.retired && c.pr?.pit === "in" && (
                     <span className="pit-tag">BOXES</span>
                   )}
+                </span>
+                <span className="tdrv-name">
+                  {c.name} <em>· {c.team}</em>
                 </span>
               </span>
               {isRace ? (

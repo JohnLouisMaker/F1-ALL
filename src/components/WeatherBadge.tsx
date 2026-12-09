@@ -1,17 +1,16 @@
 import { useSimTick } from "../hooks/useSimTick";
-import { weatherLabel, weatherTemps } from "../simulation/weather";
+import { weatherLabel } from "../simulation/weather";
 
-/** Selo de clima sobre a pista (condição + temperaturas do ar e da pista). */
+/** Selo do estado manual da pista. */
 export function WeatherBadge() {
   useSimTick();
-  const t = weatherTemps();
   return (
     <span
       className="badge"
       id="wxBadge"
-      title={`Ar ${Math.round(t.air)}°C · Pista ${Math.round(t.track)}°C`}
+      title="Estado definido manualmente pelo controle"
     >
-      {weatherLabel()} · {Math.round(t.air)}°/{Math.round(t.track)}°
+      {weatherLabel()}
     </span>
   );
 }

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/index.css"
+        ],
+        "createdAt": "2026-12-09T21:39:33.860Z",
+        "reason": "intentional team-card accent strip, not a side tab; attribution finding does not match the current horizontal top accent"
+      }
+    ]
+  }
+}

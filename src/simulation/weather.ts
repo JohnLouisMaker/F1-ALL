@@ -6,6 +6,7 @@ import type {
   PracticeWeatherPreset,
   SessionWeather,
   WeatherCond,
+  TrackState,
 } from "../types";
 
 const randRange = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -78,10 +79,30 @@ export function validateManualSteps(
 }
 
 export const WEATHER: Record<WeatherCond, { label: string; icon: string; pace: number; wear: number }> = {
-  seco: { label: "Seco", icon: "☀️", pace: 0.0, wear: 1.0 },
+  seco: { label: "Seco", icon: "SEC", pace: 0.0, wear: 1.0 },
   nublado: { label: "Nublado", icon: "☁️", pace: 0.35, wear: 1.05 },
-  chuva: { label: "Chuva", icon: "🌧️", pace: 2.4, wear: 0.8 },
+  chuva: { label: "Chuva", icon: "CHU", pace: 2.4, wear: 0.8 },
 };
+
+export const TRACK_STATES: Record<TrackState, { label: string; cond: WeatherCond; pace: number; wear: number }> = {
+  seco: { label: "Seco", cond: "seco", pace: 0, wear: 1 },
+  intermediario: { label: "Intermediário", cond: "nublado", pace: 0.9, wear: 1.08 },
+  molhado: { label: "Molhado", cond: "chuva", pace: 3.2, wear: 0.82 },
+};
+
+export let trackState: TrackState = "seco";
+
+/** Define o estado da pista manualmente. Ele permanece fixo até o usuário trocar. */
+export function setTrackState(state: TrackState): void {
+  trackState = state;
+  weather.cond = TRACK_STATES[state].cond;
+  weather.paceBonus = 0;
+  weather.rainIntensity = state === "molhado" ? 1 : 0;
+  weather.nextCond = weather.cond;
+  weather.nextChangeIn = Infinity;
+  weather.variable = false;
+  weather.manual = false;
+}
 
 export const weather: {
   cond: WeatherCond;
@@ -138,6 +159,9 @@ export const weather: {
   fixedTemps: false,
   airBase: 26,
   trackBase: 38,
+  manual: false,
+  steps: [],
+  stepIndex: 0,
 };
 
 /** Sorteia a condição seguinte com as mesmas probabilidades da mudança. */
@@ -194,11 +218,10 @@ function presetToCond(
 }
 
 export function initWeather(): void {
-  const r = Math.random();
-  weather.cond = r < 0.72 ? "seco" : r < 0.9 ? "nublado" : "chuva";
+  setTrackState(trackState);
   weather.timeInCond = 0;
-  weather.nextChangeIn = randRange(240, 540);
-  weather.nextCond = drawNext(weather.cond);
+  weather.nextChangeIn = Infinity;
+  weather.nextCond = weather.cond;
   const t = tempTargets(weather.cond);
   weather.airTemp = t.air + randRange(-3, 3);
   weather.trackTemp = weather.airTemp + t.trackOff + randRange(-2, 2);
@@ -222,41 +245,10 @@ export function initWeather(): void {
  *  automático vale o preset (como no treino); no modo manual vale a
  *  sequência de etapas. */
 export function initWeatherFrom(w: SessionWeather): void {
-  if (w.mode === "manual" && w.steps && w.steps.length > 0) {
-    initManualWeather(w.steps);
-    return;
-  }
-  const p = presetToCond(w.preset);
-  weather.cond = p.cond;
-  weather.paceBonus = p.paceBonus;
-  weather.timeInCond = 0;
-  weather.elapsed = 0;
-  weather.rainForced = false;
-  weather.manual = false;
-  weather.steps = [];
-  weather.stepIndex = 0;
-  weather.airTemp = w.airTemp;
-  weather.trackTemp = w.trackTemp;
-  weather.airBase = w.airTemp;
-  weather.trackBase = w.trackTemp;
-  weather.fixedTemps = p.fixed;
-  weather.rainIntensity = w.rainIntensity / 100;
-  weather.rainProb = w.rainProbability / 100;
-  if (p.fixed) {
-    // Preset fixo: a condição não muda durante a sessão.
-    weather.variable = false;
-    weather.nextCond = p.cond;
-    weather.nextChangeIn = Infinity;
-    weather.rainStartSec = null;
-    weather.rainEndSec = null;
-  } else {
-    weather.variable = true;
-    weather.nextChangeIn = randRange(240, 540);
-    weather.nextCond = drawNextBiased(weather.cond, weather.rainProb);
-    weather.rainStartSec =
-      w.rainStartMin != null ? w.rainStartMin * 60 : null;
-    weather.rainEndSec = w.rainEndMin != null ? w.rainEndMin * 60 : null;
-  }
+  // Configurações antigas de clima são ignoradas: a pista agora usa apenas
+  // o estado manual escolhido no painel de controle.
+  initWeather();
+  void w;
 }
 
 /** Clima manual: a sessão começa com a primeira etapa (minuto 0) e
@@ -327,86 +319,23 @@ export function updateWeather(dt: number): boolean {
     (weather.airTemp + t.trackOff - weather.trackTemp) * Math.min(1, dt / 420);
   weather.elapsed += dt;
   weather.timeInCond += dt;
-  // Modo manual: aplica a próxima etapa quando o tempo decorrido a
-  // alcança. A condição muda no minuto configurado (como no modo
-  // variável) e as temperaturas derivam suavemente para o alvo da
-  // etapa, sem salto brusco.
-  if (weather.manual) {
-    let changed = false;
-    while (
-      weather.stepIndex < weather.steps.length &&
-      weather.elapsed >= weather.steps[weather.stepIndex].atMin * 60
-    ) {
-      const st = weather.steps[weather.stepIndex];
-      weather.cond = st.cond;
-      weather.rainIntensity = st.rain / 100;
-      weather.airBase = st.airTemp;
-      weather.trackBase = st.trackTemp;
-      weather.timeInCond = 0;
-      weather.stepIndex += 1;
-      changed = true;
-    }
-    if (changed) {
-      weather.nextCond = weather.cond;
-      weather.nextChangeIn = Infinity;
-      return true;
-    }
-    return false;
-  }
-  // Janela de chuva agendada (modo variável): força chuva dentro da janela
-  // e volta para nublado quando ela termina, sem mudança brusca.
-  if (
-    weather.variable &&
-    weather.rainStartSec != null &&
-    weather.rainEndSec != null
-  ) {
-    const inWindow =
-      weather.elapsed >= weather.rainStartSec &&
-      weather.elapsed < weather.rainEndSec;
-    if (inWindow && weather.cond !== "chuva") {
-      weather.cond = "chuva";
-      weather.nextCond = "chuva";
-      weather.rainForced = true;
-      weather.timeInCond = 0;
-      weather.nextChangeIn = weather.rainEndSec - weather.elapsed;
-      return true;
-    }
-    if (!inWindow && weather.rainForced) {
-      weather.cond = "nublado";
-      weather.nextCond = drawNextBiased("nublado", weather.rainProb);
-      weather.rainForced = false;
-      weather.timeInCond = 0;
-      weather.nextChangeIn = randRange(240, 600);
-      return true;
-    }
-  }
-  if (weather.timeInCond < weather.nextChangeIn) return false;
-  weather.cond = weather.nextCond;
-  weather.nextCond = weather.variable
-    ? drawNextBiased(weather.cond, weather.rainProb)
-    : drawNext(weather.cond);
-  weather.timeInCond = 0;
-  weather.nextChangeIn = randRange(240, 600);
-  return true;
+  // O estado da pista é uma decisão do usuário; não há transição automática.
+  return false;
 }
 
 // Segundos somados ao tempo de volta por causa do clima.
 // Chuva leve custa pouco; chuva intensa custa até ~4s por volta.
 export function weatherPace(): number {
-  if (weather.cond === "chuva")
-    return 0.8 + weather.rainIntensity * 3.2;
-  return WEATHER[weather.cond].pace + weather.paceBonus;
+  return TRACK_STATES[trackState].pace + weather.paceBonus;
 }
 
 // Multiplicador do desgaste dos pneus (chuva desgasta menos).
 export function weatherWearFactor(): number {
-  if (weather.cond === "chuva") return 1 - weather.rainIntensity * 0.4;
-  return WEATHER[weather.cond].wear;
+  return TRACK_STATES[trackState].wear;
 }
 
 export function weatherLabel(): string {
-  const w = WEATHER[weather.cond];
-  return `${w.icon} ${w.label}`;
+  return `Pista: ${TRACK_STATES[trackState].label}`;
 }
 
 /** Temperaturas atuais (°C): ar e pista. */
@@ -418,27 +347,7 @@ export function weatherTemps(): { air: number; track: number } {
  * No modo variável, a janela de chuva agendada conta como previsão.
  * No modo manual, a próxima etapa da sequência. */
 export function weatherForecast(): { cond: WeatherCond; inSeconds: number } {
-  if (weather.manual && weather.stepIndex < weather.steps.length) {
-    const st = weather.steps[weather.stepIndex];
-    return {
-      cond: st.cond,
-      inSeconds: Math.max(0, st.atMin * 60 - weather.elapsed),
-    };
-  }
-  if (
-    weather.variable &&
-    weather.rainStartSec != null &&
-    weather.cond !== "chuva"
-  ) {
-    const toWindow = weather.rainStartSec - weather.elapsed;
-    const toChange = weather.nextChangeIn - weather.timeInCond;
-    if (toWindow >= 0 && toWindow < toChange)
-      return { cond: "chuva", inSeconds: Math.max(0, toWindow) };
-  }
-  return {
-    cond: weather.nextCond,
-    inSeconds: Math.max(0, weather.nextChangeIn - weather.timeInCond),
-  };
+  return { cond: weather.cond, inSeconds: Infinity };
 }
 
 /** Segundos somados à volta pela temperatura da pista (frio = menos aderência, calor = pneu sofre). */

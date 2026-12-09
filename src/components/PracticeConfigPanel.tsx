@@ -316,29 +316,14 @@ export function PracticeConfigPanel(props: PracticeConfigPanelProps) {
         </section>
 
         <section className="cfg-sec">
-          <h4>Clima</h4>
-          <div className="cfg-row">
-            <button
-              className={`cfg-opt${(draft.weatherMode ?? "auto") === "auto" ? " on" : ""}`}
-              onClick={() => setWeatherMode("auto")}
-            >
-              Automático (dinâmico)
-            </button>
-            <button
-              className={`cfg-opt${draft.weatherMode === "manual" ? " on" : ""}`}
-              onClick={() => setWeatherMode("manual")}
-            >
-              Manual (etapas)
-            </button>
-          </div>
-          {draft.weatherMode === "manual" ? (
-            <WeatherStepsEditor
-              steps={draft.manualSteps ?? [defaultManualStep()]}
-              durationMin={draft.durationMin}
-              onChange={setManualSteps}
-            />
-          ) : (
-            <>
+          <h4>Estado da pista</h4>
+          <p className="cfg-note">
+            O estado é definido manualmente no painel da pista. A IA adapta
+            ritmo, pneus e estratégia ao estado escolhido, sem alterações automáticas.
+          </p>
+          <div className="cfg-summary">Seco · Intermediário · Molhado</div>
+        </section>
+        {false && <section className="cfg-sec">
           <div className="cfg-row">
             {WEATHER_PRESETS.map((w) => (
               <button
@@ -430,9 +415,7 @@ export function PracticeConfigPanel(props: PracticeConfigPanelProps) {
               </p>
             </>
           )}
-            </>
-          )}
-        </section>
+        </section>}
 
         <div className="cfg-summary">{describePracticeConfig(draft, tab)}</div>
 

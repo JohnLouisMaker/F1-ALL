@@ -8,6 +8,7 @@ import { TRACKS } from "../data/tracks";
 import { TEAMS } from "../data/teams";
 import { fmtTime, lapsFor } from "../simulation/engine";
 import {
+  PRACTICE_DURATIONS,
   PRACTICE_WEATHER_LABELS,
   RAIN_PRESET_INTENSITY,
   describePracticeConfig,
@@ -363,7 +364,6 @@ interface WeekendMenuProps {
   trackIndex: number;
   practiceConfigs: PracticeConfigs;
   onChangePractice: (s: PracticeSessionName, cfg: PracticeConfig) => void;
-  onOpenPracticeConfig: (s: PracticeSessionName) => void;
   onStart: (cfg: WeekendConfig) => void;
   onContinue: () => void;
   onClose: () => void;
@@ -450,7 +450,7 @@ export function WeekendMenu(props: WeekendMenuProps) {
       aria-label="Fim de semana de Fórmula 1"
       onClick={props.onClose}
     >
-      <div className="cfg-dialog" onClick={(e) => e.stopPropagation()}>
+      <div className="cfg-dialog wk-dialog" onClick={(e) => e.stopPropagation()}>
         <header>
           <h3>
             Fim de semana de Fórmula 1
@@ -568,27 +568,23 @@ export function WeekendMenu(props: WeekendMenuProps) {
                   {lapsFor(track, "race")} voltas · sprint padrão{" "}
                   {lapsFor(track, "sprint")} voltas
                 </div>
-                <p className="cfg-note">
-                  As zonas de DRS não aparecem aqui porque o projeto não tem
-                  zonas por pista: o DRS é liberado pela distância para o
-                  carro da frente (menos de 1 s).
-                </p>
               </section>
             )}
 
             {step === 1 && (
               <section className="cfg-sec">
                 <h4>Formato do fim de semana</h4>
-                <div className="cfg-row">
+                <div className="cfg-row cfg-format-options">
                   {(
                     ["traditional", "sprint"] as WeekendFormat[]
                   ).map((f) => (
                     <button
                       key={f}
-                      className={`cfg-opt${draft.format === f ? " on" : ""}`}
+                      className={`cfg-opt cfg-format-card${draft.format === f ? " on" : ""}`}
                       onClick={() => setDraft({ ...draft, format: f })}
                     >
-                      {f === "traditional" ? "Tradicional" : "Com Sprint"}
+                      <strong>{f === "traditional" ? "Tradicional" : "Sprint"}</strong>
+                      <span>{f === "traditional" ? "FP1 · FP2 · FP3 · Q · RACE" : "FP1 · SQ · SPRINT · Q · RACE"}</span>
                     </button>
                   ))}
                 </div>
@@ -600,11 +596,7 @@ export function WeekendMenu(props: WeekendMenuProps) {
                     </div>
                   ))}
                 </div>
-                <p className="cfg-note">
-                  {draft.format === "traditional"
-                    ? "FP1, FP2, FP3, classificação e corrida."
-                    : "FP1, classificação sprint, corrida sprint, classificação e corrida. Sem FP2 e FP3."}
-                </p>
+                <p className="cfg-note">A sequência define as sessões exibidas e a origem de cada grid.</p>
               </section>
             )}
 
@@ -621,23 +613,29 @@ export function WeekendMenu(props: WeekendMenuProps) {
                     return (
                       <div key={e.id} className="wk-sess">
                         <h5>{e.label}</h5>
-                        <div className="cfg-summary">
-                          {describePracticeConfig(cfg, e.session)}
-                        </div>
                         <div className="cfg-row">
-                          <button
-                            className="btn"
-                            onClick={() =>
-                              props.onOpenPracticeConfig(e.session)
-                            }
-                          >
-                            ⚙ Configurar treino
-                          </button>
-                          <CopyWeatherSelect
-                            options={copyOptions(e)}
-                            onCopy={(fromId) => copyWeather(e, fromId)}
-                          />
+                          <label className="cfg-field">
+                            <span>Duração</span>
+                            <select className="cfg-in" aria-label={`Duração da ${e.label}`} value={cfg.durationMin} onChange={(event) => props.onChangePractice(e.session as PracticeSessionName, { ...cfg, durationMin: Number(event.target.value) })}>
+                              {PRACTICE_DURATIONS.map((minutes) => <option key={minutes} value={minutes}>{minutes} min</option>)}
+                            </select>
+                          </label>
+                          <label className="cfg-field">
+                            <span>Voltas rápidas</span>
+                            <select className="cfg-in" aria-label={`Limite de voltas da ${e.label}`} value={cfg.lapMode} onChange={(event) => props.onChangePractice(e.session as PracticeSessionName, { ...cfg, lapMode: event.target.value as PracticeConfig["lapMode"] })}>
+                              <option value="unlimited">Livre</option>
+                              <option value="perDriver">Por piloto</option>
+                              <option value="perTeam">Por equipe</option>
+                            </select>
+                          </label>
                         </div>
+                        <SessionWeatherEditor
+                          weather={weatherFromPractice(cfg)}
+                          durationMin={cfg.durationMin}
+                          copyFrom={copyOptions(e)}
+                          onChange={(w) => props.onChangePractice(e.session as PracticeSessionName, applyWeatherToPractice(cfg, w))}
+                          onCopy={(fromId) => copyWeather(e, fromId)}
+                        />
                       </div>
                     );
                   }
@@ -802,7 +800,7 @@ export function WeekendMenu(props: WeekendMenuProps) {
                   disabled={errors.length > 0}
                   onClick={start}
                 >
-                  🏁 Iniciar fim de semana
+                  Iniciar fim de semana
                 </button>
               )}
             </div>

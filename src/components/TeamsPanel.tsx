@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import mclarenLogo from "../../assets/logos/logo/mclaren.png";
 import ferrariLogo from "../../assets/logos/logo/ferrari.png";
 import mercedesLogo from "../../assets/logos/logo/mercedes.png";
@@ -339,13 +339,17 @@ export function TeamsPanel() {
         <div className="presets">
           <button onClick={() => applyPreset("default")}>Padrão 2026</button>
           <button onClick={() => applyPreset("even")}>Equilíbrio</button>
-          <button onClick={() => applyPreset("random")}>🎲 Aleatório</button>
+          <button onClick={() => applyPreset("random")}>Aleatório</button>
           <button onClick={() => applyPreset("invert")}>Inverter grid</button>
         </div>
       </div>
       <form className="grid-teams" id="tm" onSubmit={(e) => e.preventDefault()}>
         {TEAMS.map((tm, ti) => (
-          <fieldset className="team" key={ti}>
+          <fieldset
+            className="team"
+            key={ti}
+            style={{ "--team": tm.color } as CSSProperties}
+          >
             <legend className="team-legend">
               <button
                 type="button"
@@ -358,7 +362,7 @@ export function TeamsPanel() {
                 aria-label={`Imagem da equipe ${tm.name}`}
                 onClick={() => setLogoTi(ti)}
               >
-                <TeamAvatar logo={tm.logo} color={tm.color} size={20} />
+                <TeamAvatar logo={tm.logo} color={tm.color} size={26} />
               </button>
               Equipe
             </legend>
@@ -419,7 +423,7 @@ export function TeamsPanel() {
                     value={dr.r}
                     min={40}
                     max={100}
-                    ariaLabel={`Força do piloto ${dr.name}`}
+                    ariaLabel={`Skill do piloto ${dr.name}`}
                     onCommit={(v) => onDriverInput(ti, di, v)}
                   />
                 </div>

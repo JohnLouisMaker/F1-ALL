@@ -2,15 +2,11 @@
 import { planPractice } from "../ai/practice-agent";
 import { planStrategy } from "../ai/strategy-agent";
 import { SES_META, TEAMS } from "../data/teams";
-import { defaultPracticeConfig } from "./practice-config";
 import type { Car, PracticeConfig, SessionWeather } from "../types";
 import { S, basePace, gauss, lapsFor, paceForLap, perfOf } from "./engine";
 import { resetEvents } from "./events";
-import {
-  initPracticeWeather,
-  initWeather,
-  initWeatherFrom,
-} from "./weather";
+import { defaultPracticeConfig } from "./practice-config";
+import { initPracticeWeather, initWeather, initWeatherFrom } from "./weather";
 
 /** Opções do fim de semana para o reset: grid vindo do resultado da
  *  sessão anterior, voltas/duração e clima configurados da sessão. */
@@ -44,10 +40,15 @@ export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
   // Treino livre: duração e clima vêm da configuração da sessão; sem ela,
   // vale o padrão (60 min, clima variável).
   const cfg = isPractice ? (practiceCfg ?? defaultPracticeConfig()) : undefined;
+  S.qualyStage = S.type === "qualy" ? 1 : 0;
+  S.qualyDurationMin = opts?.durationMinOverride ?? 18;
+  S.qualyParticipants = [];
+  S.qualyStages = [];
+  S.qualyFinalOrder = null;
   S.dur = isPractice
     ? cfg!.durationMin * 60
     : S.type === "qualy"
-      ? (opts?.durationMinOverride ?? 18) * 60
+      ? S.qualyDurationMin * 60
       : meta.dur || 0;
   S.laps =
     S.type === "race"
@@ -112,6 +113,8 @@ export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
         dnfLap: null,
         form: gauss(S.type === "qualy" ? 0.2 : 0.16),
         perf: perfOf(ti, di),
+        skill: "NEUTRO",
+        pace: "MEDIO",
         lt: 0,
       });
     }),
@@ -149,6 +152,8 @@ export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
   });
   S.cars = cars;
   S.grid = gridOrder;
+  if (S.type === "qualy")
+    S.qualyParticipants = cars.map((c) => `${c.ti}-${c.di}`);
   if (isRace)
     cars.forEach((c) => {
       c.gridPos = gridOrder.indexOf(`${c.ti}-${c.di}`);
