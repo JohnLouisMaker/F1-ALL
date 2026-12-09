@@ -7,6 +7,10 @@ import type {
   PracticeSessionName,
   PracticeWeatherPreset,
 } from "../types";
+import {
+  sanitizeManualSteps,
+  validateManualSteps,
+} from "./weather";
 
 export const PRACTICE_CONFIG_KEY = "practice-config";
 
@@ -110,6 +114,9 @@ export function sanitizePracticeConfig(c: unknown): PracticeConfig {
       out.rainEndMin = end;
     }
   }
+  out.weatherMode = o.weatherMode === "manual" ? "manual" : "auto";
+  if (out.weatherMode === "manual")
+    out.manualSteps = sanitizeManualSteps(o.manualSteps);
   return out;
 }
 
@@ -187,6 +194,8 @@ export function validatePracticeConfig(c: PracticeConfig): string[] {
         errs.push("O início da chuva deve ser antes do fim.");
     }
   }
+  if (c.weatherMode === "manual")
+    errs.push(...validateManualSteps(c.manualSteps, c.durationMin));
   return errs;
 }
 
@@ -202,7 +211,10 @@ export function describePracticeConfig(
     parts.push(`${c.lapsPerTeam ?? 24} voltas rápidas por equipe`);
   else parts.push("voltas ilimitadas");
   let w = PRACTICE_WEATHER_LABELS[c.weather];
-  if (
+  if (c.weatherMode === "manual") {
+    const n = c.manualSteps?.length ?? 0;
+    w = `Manual (${n} etapa${n === 1 ? "" : "s"})`;
+  } else if (
     c.weather === "chuvaLeve" ||
     c.weather === "chuvaModerada" ||
     c.weather === "chuvaIntensa" ||

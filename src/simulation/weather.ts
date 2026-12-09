@@ -1,8 +1,81 @@
 // Clima da sessão: seco, nublado ou chuva. Muda durante a sessão e afeta o
 // ritmo (segundos por volta) e o desgaste dos pneus.
-import type { PracticeConfig, PracticeWeatherPreset, WeatherCond } from "../types";
+import type {
+  ManualWeatherStep,
+  PracticeConfig,
+  PracticeWeatherPreset,
+  SessionWeather,
+  WeatherCond,
+} from "../types";
 
 const randRange = (a: number, b: number): number => a + Math.random() * (b - a);
+
+/** Corrige uma etapa climática manual (valores nas faixas do sistema). */
+export function sanitizeManualStep(s: unknown): ManualWeatherStep {
+  const o = (s ?? {}) as Partial<ManualWeatherStep>;
+  const clampNum = (v: unknown, min: number, max: number, dflt: number) => {
+    const n = typeof v === "number" && Number.isFinite(v) ? v : dflt;
+    return Math.max(min, Math.min(max, n));
+  };
+  return {
+    atMin: Math.max(0, Math.floor(clampNum(o.atMin, 0, 10000, 0))),
+    cond:
+      o.cond === "nublado" || o.cond === "chuva" ? o.cond : "seco",
+    rain: clampNum(o.rain, 0, 100, 50),
+    airTemp: clampNum(o.airTemp, 10, 40, 26),
+    trackTemp: clampNum(o.trackTemp, 15, 60, 38),
+  };
+}
+
+/** Corrige uma sequência de etapas manuais (ordena por minuto). */
+export function sanitizeManualSteps(s: unknown): ManualWeatherStep[] {
+  if (!Array.isArray(s)) return [];
+  return (s as unknown[])
+    .slice(0, 12)
+    .map(sanitizeManualStep)
+    .sort((a, b) => a.atMin - b.atMin);
+}
+
+/** Erros de validação da sequência manual (pt-BR). `durationMin` é a
+ *  duração da sessão em minutos. */
+export function validateManualSteps(
+  steps: ManualWeatherStep[] | undefined,
+  durationMin: number,
+): string[] {
+  const errs: string[] = [];
+  if (steps == null || steps.length === 0) {
+    errs.push("O clima manual precisa de ao menos uma etapa.");
+    return errs;
+  }
+  if (steps.length > 12)
+    errs.push("O clima manual aceita no máximo 12 etapas.");
+  if (steps[0].atMin !== 0)
+    errs.push("A primeira etapa do clima manual deve começar no minuto 0.");
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    if (!Number.isFinite(st.atMin) || st.atMin < 0 || st.atMin > durationMin)
+      errs.push(
+        `A etapa ${i + 1} deve começar dentro da sessão (0 a ${durationMin} min).`,
+      );
+    if (i > 0 && st.atMin <= steps[i - 1].atMin)
+      errs.push(
+        "As etapas do clima manual devem ter minutos crescentes (sem repetir).",
+      );
+    if (!Number.isFinite(st.rain) || st.rain < 0 || st.rain > 100)
+      errs.push("A intensidade da chuva de cada etapa deve estar entre 0 e 100%.");
+    if (!Number.isFinite(st.airTemp) || st.airTemp < 10 || st.airTemp > 40)
+      errs.push("A temperatura do ar de cada etapa deve estar entre 10 e 40 °C.");
+    if (
+      !Number.isFinite(st.trackTemp) ||
+      st.trackTemp < 15 ||
+      st.trackTemp > 60
+    )
+      errs.push(
+        "A temperatura da pista de cada etapa deve estar entre 15 e 60 °C.",
+      );
+  }
+  return errs;
+}
 
 export const WEATHER: Record<WeatherCond, { label: string; icon: string; pace: number; wear: number }> = {
   seco: { label: "Seco", icon: "☀️", pace: 0.0, wear: 1.0 },
@@ -41,6 +114,12 @@ export const weather: {
   airBase: number;
   /** Temperatura da pista configurada (°C). */
   trackBase: number;
+  /** Modo manual: o clima segue a sequência de etapas configurada. */
+  manual: boolean;
+  /** Etapas climáticas manuais (só quando manual). */
+  steps: ManualWeatherStep[];
+  /** Índice da próxima etapa manual a aplicar. */
+  stepIndex: number;
 } = {
   cond: "seco",
   timeInCond: 0,
@@ -134,25 +213,35 @@ export function initWeather(): void {
   weather.fixedTemps = false;
   weather.airBase = weather.airTemp;
   weather.trackBase = weather.trackTemp;
+  weather.manual = false;
+  weather.steps = [];
+  weather.stepIndex = 0;
 }
 
-/** Clima de treino a partir da configuração da sessão: condição inicial,
- * temperaturas configuradas, intensidade/probabilidade de chuva e, no modo
- * variável, a janela agendada de chuva. */
-export function initPracticeWeather(cfg: PracticeConfig): void {
-  const p = presetToCond(cfg.weather);
+/** Clima de uma sessão a partir da configuração de clima: no modo
+ *  automático vale o preset (como no treino); no modo manual vale a
+ *  sequência de etapas. */
+export function initWeatherFrom(w: SessionWeather): void {
+  if (w.mode === "manual" && w.steps && w.steps.length > 0) {
+    initManualWeather(w.steps);
+    return;
+  }
+  const p = presetToCond(w.preset);
   weather.cond = p.cond;
   weather.paceBonus = p.paceBonus;
   weather.timeInCond = 0;
   weather.elapsed = 0;
   weather.rainForced = false;
-  weather.airTemp = cfg.airTemp;
-  weather.trackTemp = cfg.trackTemp;
-  weather.airBase = cfg.airTemp;
-  weather.trackBase = cfg.trackTemp;
+  weather.manual = false;
+  weather.steps = [];
+  weather.stepIndex = 0;
+  weather.airTemp = w.airTemp;
+  weather.trackTemp = w.trackTemp;
+  weather.airBase = w.airTemp;
+  weather.trackBase = w.trackTemp;
   weather.fixedTemps = p.fixed;
-  weather.rainIntensity = cfg.rainIntensity / 100;
-  weather.rainProb = cfg.rainProbability / 100;
+  weather.rainIntensity = w.rainIntensity / 100;
+  weather.rainProb = w.rainProbability / 100;
   if (p.fixed) {
     // Preset fixo: a condição não muda durante a sessão.
     weather.variable = false;
@@ -165,24 +254,105 @@ export function initPracticeWeather(cfg: PracticeConfig): void {
     weather.nextChangeIn = randRange(240, 540);
     weather.nextCond = drawNextBiased(weather.cond, weather.rainProb);
     weather.rainStartSec =
-      cfg.rainStartMin != null ? cfg.rainStartMin * 60 : null;
-    weather.rainEndSec = cfg.rainEndMin != null ? cfg.rainEndMin * 60 : null;
+      w.rainStartMin != null ? w.rainStartMin * 60 : null;
+    weather.rainEndSec = w.rainEndMin != null ? w.rainEndMin * 60 : null;
   }
+}
+
+/** Clima manual: a sessão começa com a primeira etapa (minuto 0) e
+ *  aplica cada etapa seguinte quando o tempo decorrido a alcança.
+ *  As temperaturas derivam suavemente para o alvo de cada etapa
+ *  (a deriva existente), sem salto brusco. */
+export function initManualWeather(steps: ManualWeatherStep[]): void {
+  const list = sanitizeManualSteps(steps);
+  const first = list[0] ?? {
+    atMin: 0,
+    cond: "seco" as WeatherCond,
+    rain: 0,
+    airTemp: 26,
+    trackTemp: 38,
+  };
+  weather.cond = first.cond;
+  weather.paceBonus = 0;
+  weather.timeInCond = 0;
+  weather.elapsed = 0;
+  weather.rainForced = false;
+  weather.manual = true;
+  weather.steps = list;
+  // A primeira etapa (minuto 0) já está aplicada; a próxima é a segunda.
+  weather.stepIndex = 1;
+  weather.airTemp = first.airTemp;
+  weather.trackTemp = first.trackTemp;
+  weather.airBase = first.airTemp;
+  weather.trackBase = first.trackTemp;
+  weather.fixedTemps = false;
+  weather.rainIntensity = first.rain / 100;
+  weather.rainProb = 0;
+  weather.variable = false;
+  weather.nextCond = first.cond;
+  weather.nextChangeIn = Infinity;
+  weather.rainStartSec = null;
+  weather.rainEndSec = null;
+}
+
+/** Clima de treino a partir da configuração da sessão: condição inicial,
+ * temperaturas configuradas, intensidade/probabilidade de chuva e, no modo
+ * variável, a janela agendada de chuva. */
+export function initPracticeWeather(cfg: PracticeConfig): void {
+  initWeatherFrom({
+    mode: cfg.weatherMode ?? "auto",
+    preset: cfg.weather,
+    airTemp: cfg.airTemp,
+    trackTemp: cfg.trackTemp,
+    rainIntensity: cfg.rainIntensity,
+    rainProbability: cfg.rainProbability,
+    rainStartMin: cfg.rainStartMin,
+    rainEndMin: cfg.rainEndMin,
+    steps: cfg.manualSteps,
+  });
 }
 
 // Avança o clima com o tempo de corrida (dt em segundos). Devolve true quando muda.
 export function updateWeather(dt: number): boolean {
-  // Temperaturas derivam devagar para o alvo: na configuração fixa, para
-  // os valores configurados; no resto, para o alvo da condição atual
-  // (sol esquenta a pista, chuva esfria).
-  const t = weather.fixedTemps
-    ? { air: weather.airBase, trackOff: weather.trackBase - weather.airBase }
-    : tempTargets(weather.cond);
+  // Temperaturas derivam devagar para o alvo: na configuração fixa e no
+  // modo manual, para os valores configurados (da etapa atual); no
+  // resto, para o alvo da condição atual (sol esquenta a pista, chuva
+  // esfria).
+  const t =
+    weather.fixedTemps || weather.manual
+      ? { air: weather.airBase, trackOff: weather.trackBase - weather.airBase }
+      : tempTargets(weather.cond);
   weather.airTemp += (t.air - weather.airTemp) * Math.min(1, dt / 900);
   weather.trackTemp +=
     (weather.airTemp + t.trackOff - weather.trackTemp) * Math.min(1, dt / 420);
   weather.elapsed += dt;
   weather.timeInCond += dt;
+  // Modo manual: aplica a próxima etapa quando o tempo decorrido a
+  // alcança. A condição muda no minuto configurado (como no modo
+  // variável) e as temperaturas derivam suavemente para o alvo da
+  // etapa, sem salto brusco.
+  if (weather.manual) {
+    let changed = false;
+    while (
+      weather.stepIndex < weather.steps.length &&
+      weather.elapsed >= weather.steps[weather.stepIndex].atMin * 60
+    ) {
+      const st = weather.steps[weather.stepIndex];
+      weather.cond = st.cond;
+      weather.rainIntensity = st.rain / 100;
+      weather.airBase = st.airTemp;
+      weather.trackBase = st.trackTemp;
+      weather.timeInCond = 0;
+      weather.stepIndex += 1;
+      changed = true;
+    }
+    if (changed) {
+      weather.nextCond = weather.cond;
+      weather.nextChangeIn = Infinity;
+      return true;
+    }
+    return false;
+  }
   // Janela de chuva agendada (modo variável): força chuva dentro da janela
   // e volta para nublado quando ela termina, sem mudança brusca.
   if (
@@ -245,8 +415,16 @@ export function weatherTemps(): { air: number; track: number } {
 }
 
 /** Previsão: condição seguinte e em quantos segundos ela chega.
- * No modo variável, a janela de chuva agendada conta como previsão. */
+ * No modo variável, a janela de chuva agendada conta como previsão.
+ * No modo manual, a próxima etapa da sequência. */
 export function weatherForecast(): { cond: WeatherCond; inSeconds: number } {
+  if (weather.manual && weather.stepIndex < weather.steps.length) {
+    const st = weather.steps[weather.stepIndex];
+    return {
+      cond: st.cond,
+      inSeconds: Math.max(0, st.atMin * 60 - weather.elapsed),
+    };
+  }
   if (
     weather.variable &&
     weather.rainStartSec != null &&

@@ -12,12 +12,16 @@ import {
   sanitizePracticeConfig,
   validatePracticeConfig,
 } from "../simulation/practice-config";
+import { defaultManualStep } from "../simulation/weekend";
+import { WeatherStepsEditor } from "./WeatherStepsEditor";
 import type {
+  ManualWeatherStep,
   PracticeConfig,
   PracticeConfigs,
   PracticeLapMode,
   PracticeSessionName,
   PracticeWeatherPreset,
+  SessionWeatherMode,
 } from "../types";
 
 const TABS: PracticeSessionName[] = ["TL1", "TL2", "TL3"];
@@ -177,6 +181,16 @@ export function PracticeConfigPanel(props: PracticeConfigPanelProps) {
     update(next);
   };
 
+  const setWeatherMode = (m: SessionWeatherMode) => {
+    const next: PracticeConfig = { ...draft, weatherMode: m };
+    if (m === "manual" && (next.manualSteps?.length ?? 0) === 0)
+      next.manualSteps = [defaultManualStep()];
+    update(next);
+  };
+
+  const setManualSteps = (steps: ManualWeatherStep[]) =>
+    update({ ...draft, manualSteps: steps });
+
   const setLapMode = (m: PracticeLapMode) => {
     const next: PracticeConfig = { ...draft, lapMode: m };
     if (m === "perDriver" && next.lapsPerDriver == null)
@@ -304,6 +318,28 @@ export function PracticeConfigPanel(props: PracticeConfigPanelProps) {
         <section className="cfg-sec">
           <h4>Clima</h4>
           <div className="cfg-row">
+            <button
+              className={`cfg-opt${(draft.weatherMode ?? "auto") === "auto" ? " on" : ""}`}
+              onClick={() => setWeatherMode("auto")}
+            >
+              Automático (dinâmico)
+            </button>
+            <button
+              className={`cfg-opt${draft.weatherMode === "manual" ? " on" : ""}`}
+              onClick={() => setWeatherMode("manual")}
+            >
+              Manual (etapas)
+            </button>
+          </div>
+          {draft.weatherMode === "manual" ? (
+            <WeatherStepsEditor
+              steps={draft.manualSteps ?? [defaultManualStep()]}
+              durationMin={draft.durationMin}
+              onChange={setManualSteps}
+            />
+          ) : (
+            <>
+          <div className="cfg-row">
             {WEATHER_PRESETS.map((w) => (
               <button
                 key={w}
@@ -392,6 +428,8 @@ export function PracticeConfigPanel(props: PracticeConfigPanelProps) {
                 Deixe início e fim em branco para a chuva ficar por conta da
                 probabilidade. Fora da janela, o clima varia sozinho.
               </p>
+            </>
+          )}
             </>
           )}
         </section>

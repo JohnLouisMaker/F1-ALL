@@ -135,6 +135,10 @@ export interface PracticeConfig {
   rainStartMin?: number;
   /** Minuto da sessão em que a chuva termina (só variável, opcional). */
   rainEndMin?: number;
+  /** Modo do clima: automático (dinâmico) ou manual (etapas). */
+  weatherMode?: SessionWeatherMode;
+  /** Etapas climáticas (só quando weatherMode é "manual"). */
+  manualSteps?: ManualWeatherStep[];
 }
 
 /** Sessões de treino livre (as únicas com configuração). */
@@ -145,6 +149,114 @@ export interface PracticeConfigs {
   TL1: PracticeConfig;
   TL2: PracticeConfig;
   TL3: PracticeConfig;
+}
+
+/** Uma etapa da sequência climática manual: a partir do minuto
+ *  `atMin` da sessão vale esta condição (com estas temperaturas e
+ *  intensidade de chuva). A primeira etapa deve começar no minuto 0. */
+export interface ManualWeatherStep {
+  /** Minuto da sessão em que a etapa começa (0 = início). */
+  atMin: number;
+  /** Condição do céu a partir deste minuto. */
+  cond: WeatherCond;
+  /** Intensidade da chuva 0–100 (só quando cond é "chuva"). */
+  rain: number;
+  /** Temperatura do ar (°C, 10–40). */
+  airTemp: number;
+  /** Temperatura da pista (°C, 15–60). */
+  trackTemp: number;
+}
+
+/** Como o clima de uma sessão é configurado: automático (dinâmico,
+ *  o modo variável existente) ou manual (sequência de etapas). */
+export type SessionWeatherMode = "auto" | "manual";
+
+/** Clima de uma sessão de qualificação, sprint ou corrida. */
+export interface SessionWeather {
+  mode: SessionWeatherMode;
+  /** Preset usado no modo automático. */
+  preset: PracticeWeatherPreset;
+  /** Temperatura do ar no início da sessão (°C, 10–40). */
+  airTemp: number;
+  /** Temperatura da pista no início da sessão (°C, 15–60). */
+  trackTemp: number;
+  /** Intensidade da chuva 0–100 (vale quando chove). */
+  rainIntensity: number;
+  /** Probabilidade de chuva 0–100 (só no modo automático variável). */
+  rainProbability: number;
+  /** Minuto em que a chuva começa (só automático variável, opcional). */
+  rainStartMin?: number;
+  /** Minuto em que a chuva termina (só automático variável, opcional). */
+  rainEndMin?: number;
+  /** Etapas climáticas (só no modo manual). */
+  steps?: ManualWeatherStep[];
+}
+
+/** Configuração de uma sessão de classificação (qualificação ou
+ *  classificação sprint): duração e clima próprios. */
+export interface QualyConfig {
+  /** Duração da sessão em minutos (1–120). */
+  durationMin: number;
+  weather: SessionWeather;
+}
+
+/** Configuração de uma corrida (sprint ou principal): voltas e clima.
+ *  `laps = 0` significa "voltas padrão do circuito". */
+export interface RaceSessionConfig {
+  /** Voltas (0 = padrão da pista, 1–200 = personalizado). */
+  laps: number;
+  weather: SessionWeather;
+}
+
+/** Formato do fim de semana. */
+export type WeekendFormat = "traditional" | "sprint";
+
+/** Uma sessão do calendário do fim de semana. `id` identifica a
+ *  sessão no fim de semana (a classificação sprint usa a sessão
+ *  "Qualy" com id "SQ"); `session` é o tipo que o motor executa. */
+export interface WeekendCalendarEntry {
+  id: string;
+  session: SessionName;
+  label: string;
+  short: string;
+  /** Sessão de sprint (classificação sprint / corrida sprint). */
+  sprint?: boolean;
+}
+
+/** Configuração do fim de semana. Os treinos livres NÃO são
+ *  duplicados aqui: usam as configurações existentes de
+ *  `PracticeConfigs` (persistidas em `f1rc:practice-config`). */
+export interface WeekendConfig {
+  /** Índice da pista em TRACKS. */
+  trackIndex: number;
+  format: WeekendFormat;
+  /** Classificação principal. */
+  qualy: QualyConfig;
+  /** Classificação sprint (só no formato com Sprint). */
+  sprintQualy: QualyConfig;
+  /** Corrida sprint (só no formato com Sprint). */
+  sprint: RaceSessionConfig;
+  /** Corrida principal. */
+  race: RaceSessionConfig;
+}
+
+/** Resultado guardado de uma sessão do fim de semana: a ordem final
+ *  (chaves "ti-di") na classificação da sessão. */
+export interface WeekendSessionResult {
+  /** id da entrada do calendário ("TL1", "SQ", "SPRINT", "Q", "RACE"). */
+  id: string;
+  session: SessionName;
+  order: string[];
+}
+
+/** Estado de um fim de semana (persistido em `f1rc:weekend`). */
+export interface WeekendState {
+  config: WeekendConfig;
+  /** Índice da sessão atual no calendário. */
+  currentIndex: number;
+  results: WeekendSessionResult[];
+  /** Em andamento (false = pausado/concluído, mas salvo). */
+  active: boolean;
 }
 
 export interface Car {

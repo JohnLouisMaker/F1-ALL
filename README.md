@@ -67,6 +67,27 @@ npm run preview
   muda ritmo e desgaste (chuva mais forte custa mais tempo por volta) e a
   IA de treino reage a tudo — antecipa a chuva, adia saída com pista
   quente ou lotada e respeita o limite de voltas.
+- **Fim de semana de corrida**: ao abrir o app, o menu **🏁 Fim de semana**
+  (também no cabeçalho) permite criar um fim de semana novo ou continuar o
+  salvo. Etapas: escolher um dos 24 circuitos (com comprimento, tempo de
+  pole e voltas padrão), formato **Tradicional** (FP1, FP2, FP3,
+  Classificação, Corrida) ou **Com Sprint** (FP1, Classificação Sprint,
+  Corrida Sprint, Classificação, Corrida), configurar cada sessão
+  (duração dos treinos e da classificação, voltas da sprint e da corrida
+  — 0 = padrão da pista) e o clima de cada sessão, independente. O clima
+  pode ser **automático** (dinâmico, o modo variável existente) ou
+  **manual** (sequência de etapas com minuto, condição, chuva e
+  temperaturas — aplicada durante a sessão, com temperaturas derivando
+  suavemente). Dá para **copiar o clima** de uma sessão para outra. Antes
+  de iniciar, um **resumo** mostra circuito, formato, sessões, durações,
+  voltas e clima de cada uma. Ao terminar uma sessão, o resultado fica
+  guardado e o botão **Próxima sessão** avança o calendário sem reiniciar
+  o fim de semana — e o **grid da corrida vem do resultado da
+  classificação** (da classificação sprint para a Sprint). Os treinos usam
+  a configuração existente (o painel ⚙ Configurar treino), sem duplicar.
+  Tudo é salvo no navegador (`f1rc:weekend`): dá para fechar o app e
+  continuar depois. Trocar de pista ou sessão manualmente pausa o fim de
+  semana (sem apagar); o menu permite continuar de onde parou.
 - **Edição manual de posições arrastando**: o botão **✎ Editar** no
   cabeçalho da torre (em TL1/TL2/TL3 e nas corridas) liga o modo de
   edição — aí dá para clicar e arrastar qualquer linha da torre para
@@ -224,12 +245,12 @@ f1-race-control/
     ├── components/       # TrackCanvas, TimingTower, Results, TeamsPanel,
     │                     # Controls, TrackFacts, WeatherBadge, TeamLogoEditor,
     │                     # RaceDirectorPanel, PracticeConfigPanel,
-    │                     # DriverControlPanel
+    │                     # DriverControlPanel, WeekendMenu, WeatherStepsEditor
     ├── data/             # tracks.ts, teams.ts, sessions.ts
     ├── simulation/       # engine.ts, race.ts, tyres.ts, weather.ts,
     │                     # events.ts, derived.ts, simBus.ts,
     │                     # practice-config.ts, positions.ts, dnf.ts,
-    │                     # strategy-advice.ts
+    │                     # strategy-advice.ts, weekend.ts
     ├── ai/               # strategy-agent.ts, pit-agent.ts,
     │                     # overtaking-agent.ts, race-director.ts,
     │                     # practice-agent.ts
@@ -377,10 +398,30 @@ f1-race-control/
    está na mesma posição mostra **—**. Arraste um piloto na torre (modo
    ✎ Editar): a seta dele muda na hora, comparando com o grid inicial.
 
+## Como testar o fim de semana
+
+1. Rode `npm run dev`: o menu **🏁 Fim de semana** abre sozinho. Escolha
+   uma pista (ex.: Interlagos), o formato **Com Sprint** e avance as
+   etapas: na etapa de sessões, configure a Classificação Sprint para 12
+   min e a Corrida para 20 voltas; na Corrida, troque o clima para
+   **Manual** e crie 2 etapas (minuto 0: seco, 26°/38°; minuto 10: chuva
+   leve, 22°/30°). Confira o resumo e clique em **🏁 Iniciar fim de
+   semana** — o FP1 começa com a configuração dos treinos.
+2. Simule o FP1 até o fim (**⏭ Simular tudo**): o resultado é guardado e
+   aparece o botão **Próxima sessão: Classificação Sprint →**. Clique e
+   simule a classificação sprint: o grid da Sprint vem do resultado dela.
+3. Simule a Sprint e a Classificação: o grid da Corrida vem do resultado
+   da classificação (compare com a torre da qualificação).
+4. Na Corrida, observe o clima mudar aos 10 minutos (a primeira etapa
+   manual vira chuva leve) e as temperaturas caindo devagar.
+5. Feche e reabra o app: o menu mostra o fim de semana salvo, com as
+   sessões concluídas marcadas e o vencedor de cada uma — clique em
+   **▶ Continuar fim de semana** para retomar.
+
 ## Preferências salvas
 
 As preferências (pista, sessão, velocidade, tema, força, **nomes** e **logos** de equipes
-e pilotos, **configuração dos treinos livres**) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
+e pilotos, **configuração dos treinos livres**, **fim de semana**) ficam no `localStorage` sob as chaves `f1rc:*` — as mesmas da
 versão anterior em JavaScript puro, então os ajustes de quem já usava o painel
 continuam valendo.
 

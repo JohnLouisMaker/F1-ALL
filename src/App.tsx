@@ -6,6 +6,7 @@ import { Results } from "./components/Results";
 import { loadTeams, TeamsPanel } from "./components/TeamsPanel";
 import { TimingTower } from "./components/TimingTower";
 import { TrackCanvas } from "./components/TrackCanvas";
+import { WeekendMenu } from "./components/WeekendMenu";
 import { SES } from "./data/sessions";
 import { SES_META } from "./data/teams";
 import { TRACKS } from "./data/tracks";
@@ -19,14 +20,22 @@ import {
   sanitizePracticeConfig,
   sanitizePracticeConfigs,
 } from "./simulation/practice-config";
-import { reset } from "./simulation/race";
+import { reset, type ResetOpts } from "./simulation/race";
 import { emitSim } from "./simulation/simBus";
 import { carKey } from "./simulation/positions";
+import {
+  WEEKEND_KEY,
+  sanitizeWeekendState,
+  weekendCalendar,
+} from "./simulation/weekend";
 import type {
   PracticeConfig,
   PracticeConfigs,
   PracticeSessionName,
   SessionName,
+  WeekendCalendarEntry,
+  WeekendConfig,
+  WeekendState,
 } from "./types";
 import { draw } from "./ui/canvas-renderer";
 
@@ -56,6 +65,20 @@ export default function App() {
   const [configOpen, setConfigOpen] = useState(false);
   const configOpenRef = useRef(false);
   configOpenRef.current = configOpen;
+  // Sessão que o painel de treino abre (o menu de fim de semana pode
+  // abrir direto no treino clicado).
+  const [configSession, setConfigSession] =
+    useState<PracticeSessionName>("TL1");
+  // Fim de semana (calendário + resultados), persistido no store.
+  // Abre o menu ao carregar o app: criar um novo ou continuar o salvo.
+  const [weekend, setWeekend] = useState<WeekendState | null>(() =>
+    sanitizeWeekendState(store.get(WEEKEND_KEY, null)),
+  );
+  const weekendRef = useRef<WeekendState | null>(null);
+  weekendRef.current = weekend;
+  const [weekendMenuOpen, setWeekendMenuOpen] = useState(true);
+  const weekendMenuOpenRef = useRef(false);
+  weekendMenuOpenRef.current = weekendMenuOpen;
   // Modo de edição da torre: arrastar as linhas para mudar a posição
   // dos pilotos (treino livre e corrida).
   const [editMode, setEditMode] = useState(false);
@@ -160,14 +183,132 @@ export default function App() {
   // snapshot sobrevive a idas à página de equipes.
   const [startOrder, setStartOrder] = useState<string[]>([]);
 
-  const resetSession = (cfgOverride?: PracticeConfig) => {
+  const resetSession = (cfgOverride?: PracticeConfig, opts?: ResetOpts) => {
     exitMapEdit();
     cancelLights();
-    reset(cfgOverride ?? practiceCfgFor(S.session));
+    reset(cfgOverride ?? practiceCfgFor(S.session), opts);
     setStartOrder(order().map(carKey));
     S.speed = store.get("speed", 20);
     emitSim();
     draw();
+  };
+
+  /** Pausa o fim de semana em andamento (sem apagar): trocar de pista
+   *  ou de sessão manualmente sai do fluxo guiado; o menu permite
+   *  continuar de onde parou. */
+  const pauseWeekend = () => {
+    const w = weekendRef.current;
+    if (w?.active) {
+      const next = { ...w, active: false };
+      setWeekend(next);
+      store.set(WEEKEND_KEY, next);
+    }
+  };
+
+  /** Inicia um fim de semana novo a partir da configuração do menu:
+   *  fixa a pista e começa na primeira sessão do calendário. */
+  const startWeekend = (cfg: WeekendConfig) => {
+    const state: WeekendState = {
+      config: cfg,
+      currentIndex: 0,
+      results: [],
+      active: true,
+    };
+    setWeekend(state);
+    store.set(WEEKEND_KEY, state);
+    setWeekendMenuOpen(false);
+    const cal = weekendCalendar(cfg.format);
+    startWeekendSession(cal[0], cfg, state);
+  };
+
+  /** Carrega uma sessão do calendário do fim de semana com a
+   *  configuração dela aplicada (duração, voltas, clima — incluindo
+   *  o modo manual — e grid vindo da classificação anterior). */
+  const startWeekendSession = (
+    entry: WeekendCalendarEntry,
+    cfg: WeekendConfig,
+    state?: WeekendState,
+  ) => {
+    exitMapEdit();
+    cancelLights();
+    if (S.track !== TRACKS[cfg.trackIndex]) {
+      S.track = TRACKS[cfg.trackIndex];
+      store.set("track", cfg.trackIndex);
+    }
+    const w = state ?? weekendRef.current;
+    // Recomeçar uma sessão já concluída limpa o resultado dela, para
+    // o novo resultado ser guardado quando ela terminar de novo.
+    const w2 =
+      w && w.results.some((r) => r.id === entry.id)
+        ? { ...w, results: w.results.filter((r) => r.id !== entry.id) }
+        : w;
+    if (w2 && w2 !== w) {
+      setWeekend(w2);
+      store.set(WEEKEND_KEY, w2);
+    }
+    const s = entry.session;
+    if (s === "TL1" || s === "TL2" || s === "TL3") {
+      S.session = s;
+      store.set("session", s);
+      resetSession(practiceConfigs[s]);
+      S.running = true;
+      lastTsRef.current = 0;
+      emitSim();
+      return;
+    }
+    if (s === "Qualy") {
+      const q = entry.id === "SQ" ? cfg.sprintQualy : cfg.qualy;
+      S.session = "Qualy";
+      store.set("session", "Qualy");
+      resetSession(undefined, {
+        durationMinOverride: q.durationMin,
+        weather: q.weather,
+      });
+      S.running = true;
+      lastTsRef.current = 0;
+      emitSim();
+      return;
+    }
+    // Sprint / Corrida: o grid vem do resultado da classificação
+    // (sprint quali para a Sprint, classificação para a Corrida).
+    // A sessão começa parada: o play dispara o semáforo de largada.
+    const r = entry.id === "SPRINT" ? cfg.sprint : cfg.race;
+    const gridSourceId = entry.id === "SPRINT" ? "SQ" : "Q";
+    const gridResult = w2?.results.find((x) => x.id === gridSourceId);
+    S.session = s;
+    store.set("session", s);
+    resetSession(undefined, {
+      lapsOverride: r.laps,
+      weather: r.weather,
+      gridOrder: gridResult?.order,
+    });
+  };
+
+  /** Continua o fim de semana salvo na sessão atual do calendário. */
+  const continueWeekend = () => {
+    const w = weekendRef.current;
+    if (!w) return;
+    const cal = weekendCalendar(w.config.format);
+    const entry = cal[w.currentIndex];
+    if (!entry) return;
+    const next = { ...w, active: true };
+    setWeekend(next);
+    store.set(WEEKEND_KEY, next);
+    setWeekendMenuOpen(false);
+    startWeekendSession(entry, w.config, next);
+  };
+
+  /** Avança para a próxima sessão do calendário do fim de semana. */
+  const nextWeekendSession = () => {
+    const w = weekendRef.current;
+    if (!w?.active) return;
+    const cal = weekendCalendar(w.config.format);
+    const nextIndex = w.currentIndex + 1;
+    if (nextIndex >= cal.length) return;
+    const next = { ...w, currentIndex: nextIndex };
+    setWeekend(next);
+    store.set(WEEKEND_KEY, next);
+    startWeekendSession(cal[nextIndex], w.config, next);
   };
 
   const updatePracticeConfig = (s: PracticeSessionName, cfg: PracticeConfig) => {
@@ -181,6 +322,7 @@ export default function App() {
 
   // Aplica a configuração, reseta a sessão e já começa a rodar.
   const startPracticeSession = (s: PracticeSessionName, cfg: PracticeConfig) => {
+    pauseWeekend();
     updatePracticeConfig(s, cfg);
     setConfigOpen(false);
     setClean(false);
@@ -195,12 +337,14 @@ export default function App() {
   };
 
   const selectSession = (s: SessionName) => {
+    pauseWeekend();
     S.session = s;
     store.set("session", s);
     resetSession();
   };
 
   const selectTrack = (i: number) => {
+    pauseWeekend();
     S.track = TRACKS[i];
     store.set("track", i);
     resetSession();
@@ -283,6 +427,32 @@ export default function App() {
     cancelLights,
   };
 
+  // Fim de semana: quando uma sessão termina, guarda o resultado dela
+  // (ordem final) no fim de semana. Na última sessão, o fim de semana
+  // é concluído (active = false), mas os resultados ficam salvos.
+  useEffect(() => {
+    const w = weekendRef.current;
+    if (!w?.active || !S.ended) return;
+    const cal = weekendCalendar(w.config.format);
+    const entry = cal[w.currentIndex];
+    if (!entry || w.results.some((r) => r.id === entry.id)) return;
+    const isLast = w.currentIndex >= cal.length - 1;
+    const next: WeekendState = {
+      ...w,
+      results: [
+        ...w.results,
+        {
+          id: entry.id,
+          session: entry.session,
+          order: order().map(carKey),
+        },
+      ],
+      active: !isLast,
+    };
+    setWeekend(next);
+    store.set(WEEKEND_KEY, next);
+  });
+
   // Init + loop de simulação (igual ao controller da versão anterior).
   useEffect(() => {
     loadTeams();
@@ -348,6 +518,7 @@ export default function App() {
       else if (e.key === "f" || e.key === "F") setClean((c) => !c);
       else if (e.key === "Escape") {
         if (configOpenRef.current) setConfigOpen(false);
+        else if (weekendMenuOpenRef.current) setWeekendMenuOpen(false);
         else if (mapEditRef.current) api.toggleMapEdit?.();
         else if (lightsActiveRef.current) api.cancelLights?.();
         else setClean(false);
@@ -405,6 +576,13 @@ export default function App() {
           </div>
           <div className="head-sp"></div>
           <div className="head-actions">
+            <button
+              className="nav-page"
+              onClick={() => setWeekendMenuOpen(true)}
+              title="Criar ou continuar um fim de semana de corrida"
+            >
+              🏁 Fim de semana
+            </button>
             <button
               className="nav-page"
               onClick={() => {
@@ -469,6 +647,56 @@ export default function App() {
           </aside>
 
           <section className="track-column" id="trackCard">
+            {!clean && weekend && (
+              <div className="wk-bar">
+                <span>
+                  🏁 {TRACKS[weekend.config.trackIndex]?.name ?? ""} ·{" "}
+                  {weekend.config.format === "sprint"
+                    ? "Com Sprint"
+                    : "Tradicional"}
+                </span>
+                <span className="wk-cal">
+                  {weekendCalendar(weekend.config.format).map((e, i) => {
+                    const done = weekend.results.some((r) => r.id === e.id);
+                    const isCur = weekend.active && i === weekend.currentIndex;
+                    return (
+                      <span
+                        key={e.id}
+                        className={`wk-chip${done ? " done" : ""}${isCur ? " cur" : ""}`}
+                      >
+                        {e.short}
+                      </span>
+                    );
+                  })}
+                </span>
+                {weekend.active && S.ended && (
+                  <>
+                    {weekend.currentIndex <
+                    weekendCalendar(weekend.config.format).length - 1 ? (
+                      <button className="btn primary" onClick={nextWeekendSession}>
+                        Próxima sessão:{" "}
+                        {
+                          weekendCalendar(weekend.config.format)[
+                            weekend.currentIndex + 1
+                          ]?.label
+                        }{" "}
+                        →
+                      </button>
+                    ) : (
+                      <span>Fim de semana concluído 🏁</span>
+                    )}
+                  </>
+                )}
+                {!weekend.active && (
+                  <button
+                    className="btn"
+                    onClick={() => setWeekendMenuOpen(true)}
+                  >
+                    Ver fim de semana
+                  </button>
+                )}
+              </div>
+            )}
             {!clean && (
               <div className="track-toolbar">
                 <Controls
@@ -480,7 +708,10 @@ export default function App() {
                   onReset={resetSession}
                   onSimulateAll={simulateAll}
                   onSpeed={changeSpeed}
-                  onOpenPracticeConfig={() => setConfigOpen(true)}
+                  onOpenPracticeConfig={() => {
+                    setConfigSession(cfgSession);
+                    setConfigOpen(true);
+                  }}
                   mapEdit={mapEdit}
                 />
               </div>
@@ -542,11 +773,27 @@ export default function App() {
 
       {configOpen && page === "race" && (
         <PracticeConfigPanel
-          session={cfgSession}
+          session={configSession}
           configs={practiceConfigs}
           onChange={updatePracticeConfig}
           onStart={startPracticeSession}
           onClose={() => setConfigOpen(false)}
+        />
+      )}
+
+      {weekendMenuOpen && page === "race" && (
+        <WeekendMenu
+          weekend={weekend}
+          trackIndex={trackIndex()}
+          practiceConfigs={practiceConfigs}
+          onChangePractice={updatePracticeConfig}
+          onOpenPracticeConfig={(s) => {
+            setConfigSession(s);
+            setConfigOpen(true);
+          }}
+          onStart={startWeekend}
+          onContinue={continueWeekend}
+          onClose={() => setWeekendMenuOpen(false)}
         />
       )}
     </>

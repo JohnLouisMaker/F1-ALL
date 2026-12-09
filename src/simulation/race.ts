@@ -3,12 +3,38 @@ import { planPractice } from "../ai/practice-agent";
 import { planStrategy } from "../ai/strategy-agent";
 import { SES_META, TEAMS } from "../data/teams";
 import { defaultPracticeConfig } from "./practice-config";
-import type { Car, PracticeConfig } from "../types";
+import type { Car, PracticeConfig, SessionWeather } from "../types";
 import { S, basePace, gauss, lapsFor, paceForLap, perfOf } from "./engine";
 import { resetEvents } from "./events";
-import { initPracticeWeather, initWeather } from "./weather";
+import {
+  initPracticeWeather,
+  initWeather,
+  initWeatherFrom,
+} from "./weather";
 
-export function reset(practiceCfg?: PracticeConfig): void {
+/** Opções do fim de semana para o reset: grid vindo do resultado da
+ *  sessão anterior, voltas/duração e clima configurados da sessão. */
+export interface ResetOpts {
+  /** Ordem do grid (chaves "ti-di") vinda da classificação anterior.
+   *  Só vale se tiver as 22 chaves, sem repetir; senão o grid é
+   *  sorteado por performance, como antes. */
+  gridOrder?: string[];
+  /** Voltas da corrida (0/ausente = padrão da pista). */
+  lapsOverride?: number;
+  /** Duração da classificação em minutos (ausente = 18 min). */
+  durationMinOverride?: number;
+  /** Clima configurado da sessão (ausente = clima aleatório). */
+  weather?: SessionWeather;
+}
+
+function validGridOrder(g: string[] | undefined): string[] | null {
+  if (g == null || g.length !== 22) return null;
+  if (new Set(g).size !== 22) return null;
+  if (!g.every((k) => /^\d+-\d+$/.test(k))) return null;
+  return g;
+}
+
+export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
   const meta = SES_META[S.session];
   S.type = meta.type;
   S.clock = 0;
@@ -18,32 +44,43 @@ export function reset(practiceCfg?: PracticeConfig): void {
   // Treino livre: duração e clima vêm da configuração da sessão; sem ela,
   // vale o padrão (60 min, clima variável).
   const cfg = isPractice ? (practiceCfg ?? defaultPracticeConfig()) : undefined;
-  S.dur = isPractice ? cfg!.durationMin * 60 : meta.dur || 0;
+  S.dur = isPractice
+    ? cfg!.durationMin * 60
+    : S.type === "qualy"
+      ? (opts?.durationMinOverride ?? 18) * 60
+      : meta.dur || 0;
   S.laps =
     S.type === "race"
-      ? lapsFor(S.track, S.session === "Sprint" ? "sprint" : "race")
+      ? opts?.lapsOverride != null && opts.lapsOverride > 0
+        ? opts.lapsOverride
+        : lapsFor(S.track, S.session === "Sprint" ? "sprint" : "race")
       : 0;
   S.fastest = null;
   if (isPractice) initPracticeWeather(cfg!);
+  else if (opts?.weather) initWeatherFrom(opts.weather);
   else initWeather();
   resetEvents();
   S._endDrawn = false;
   S.wxChanged = false;
   S.manualOrder = null; // nova sessão: volta à ordem natural
 
-  // grid de largada (para corrida/sprint)
-  const temp: { ti: number; di: number; q: number }[] = [];
-  TEAMS.forEach((tm, ti) =>
-    tm.d.forEach((dr, di) => {
-      temp.push({
-        ti,
-        di,
-        q: basePace({ perf: perfOf(ti, di), form: gauss(0.22) }, "quali"),
-      });
-    }),
-  );
-  temp.sort((a, b) => a.q - b.q);
-  const gridOrder = temp.map((x) => `${x.ti}-${x.di}`);
+  // grid de largada (para corrida/sprint): no fim de semana, vem do
+  // resultado da classificação; fora dele, é sorteado por performance.
+  const drawnOrder = (() => {
+    const temp: { ti: number; di: number; q: number }[] = [];
+    TEAMS.forEach((tm, ti) =>
+      tm.d.forEach((dr, di) => {
+        temp.push({
+          ti,
+          di,
+          q: basePace({ perf: perfOf(ti, di), form: gauss(0.22) }, "quali"),
+        });
+      }),
+    );
+    temp.sort((a, b) => a.q - b.q);
+    return temp.map((x) => `${x.ti}-${x.di}`);
+  })();
+  const gridOrder = validGridOrder(opts?.gridOrder) ?? drawnOrder;
 
   const cars: Car[] = [];
   TEAMS.forEach((tm, ti) =>
