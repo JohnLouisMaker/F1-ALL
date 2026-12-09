@@ -75,7 +75,8 @@ export type PracticeGoal = "install" | "longrun" | "qualisim";
 export interface PracticeStint {
   /** Voltas rápidas do stint (sem contar a volta de saída e a de entrada). */
   laps: number;
-  tyre: Tyre;
+  /** Objetivo do stint. O composto NÃO fica aqui: a IA escolhe o pneu
+   *  a cada saída dos boxes, pelo clima da hora (chooseTyre). */
   goal: PracticeGoal;
 }
 
@@ -348,4 +349,8 @@ export interface SessionState {
   qualyParticipants: string[];
   qualyStages: QualyStageResult[];
   qualyFinalOrder: string[] | null;
+  /** Aderência da pista (0–1): 0 no reset, cresce com as voltas
+   *  completadas na sessão e cai quando chove (pista lavada). Vale
+   *  até ~0,4 s por volta em paceForLap. */
+  grip: number;
 }

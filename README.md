@@ -60,18 +60,36 @@ npm run preview
   derivam devagar (sol esquenta, chuva esfria) e influenciam aderência e
   desgaste.
 - **IA de treino livre (TL1/TL2/TL3)**: todos começam nos boxes e saem aos
-  poucos, em momentos diferentes. Cada piloto tem um programa de 3–5 stints
-  (volta de instalação, long run, simulação de classificação) e um traço
-  próprio sorteado no reset, então cada sessão é diferente. A IA decide a
-  saída olhando tempo restante, clima e previsão (chuva chegando = sair
-  agora; chuva agora = esperar a janela seca), temperatura da pista
-  (quente = stint mais curto; fria = esperar aderência) e tráfego (pista
-  lotada = adiar para buscar volta limpa). O programa se adapta à duração
+  poucos, em momentos diferentes. A primeira saída é espalhada pelos
+  primeiros ~30% da sessão (ansiosos cedo, calmos depois, alguns esperando
+  a pista evoluir) — ninguém fica parado tempo demais: todo mundo
+  aproveita a sessão e cumpre o programa. Cada piloto tem um programa de
+  3–5 stints (volta de instalação, long run, simulação de classificação)
+  e um traço próprio sorteado no reset, então cada sessão é diferente. A
+  IA decide a saída olhando tempo restante, clima e previsão (chuva
+  chegando = sair agora; chuva agora = esperar a janela seca), temperatura
+  da pista (quente = stint mais curto; fria = esperar aderência) e
+  tráfego (pista lotada = adiar para buscar volta limpa). O pneu não é
+  fixo no planejamento: a cada saída dos boxes a IA escolhe o composto
+  pelo clima da hora (seco: macio para volta rápida, médio/duro para long
+  run; pista úmida: intermediário; chuva pesada: Wet) — se chover no meio
+  do stint, a próxima saída já troca. O programa se adapta à duração
   e ao limite de voltas configurados: sessão curta tem menos stints e
   saídas mais cedo, e no fim da sessão os pilotos priorizam concluir.
   Na torre, quem está nos boxes aparece com a etiqueta **BOXES** e não é
   desenhado na pista. No fim da sessão, todos voltam aos boxes.
   Classificação e corrida não mudam.
+- **IA de classificação (Q1/Q2/Q3 e SQ1/SQ2/SQ3)**: a classificação é
+  eliminatória em 3 etapas (Q1 corta para 16, Q2 para 10, Q3 com os 10
+  restantes; durações 18/15/12 min), com indicador da etapa no HUD. Cada
+  piloto planeja tentativas curtas (saída + 1–2 voltas rápidas + entrada)
+  com saídas escalonadas e correria no fim de cada etapa; eliminados ficam
+  nos boxes mantendo a melhor volta. O pneu de cada tentativa também é
+  escolhido na saída pelo clima da hora (mesma regra do treino).
+- **Aderência da pista (borracha)**: a pista emborracha com as voltas
+  completadas na sessão — até ~0,4 s por volta mais rápido — e a chuva
+  lava a borracha (a aderência cai enquanto chove). Valores estimados de
+  simulação, não telemetria real.
 - **Configuração de treinos livres**: o botão ⚙ Configurar treino (só em
   TL1/TL2/TL3) abre o painel de configuração, com uma aba por sessão —
   cada treino tem a sua configuração, salva no navegador. Dá para escolher
@@ -157,27 +175,29 @@ npm run preview
   nem no modo de edição do mapa. A linha da torre **não** fica destacada
   ao selecionar — quem mostra o piloto selecionado é o card de detalhe
   (e, no mapa, o anel branco ao redor da bolinha).
-- **Detalhe do piloto editável**: no mesmo card dá para mudar o **pneu**
+- **Detalhe do piloto editável — só na corrida**: no mesmo card dá para mudar o **pneu**
   (Macio/Médio/Duro/**Intermediário**/**Chuva pesada**), o **desgaste do
   pneu** (campo numérico 0–100%, que passa a valer no ritmo das próximas
   voltas pela lógica de pneus existente — 100% força a parada do agente
   de pit na volta seguinte; os tempos já registrados não mudam), o
-  **ritmo** (MEDIO, FORTE, RUIM, ATACAR ou GERENCIANDO) e a **volta atual** do piloto selecionado — na corrida de
-  1 até o total de voltas, no treino/qualy só com mínimo 1. A volta fica
-  travada quando o piloto abandonou ou finalizou. Abaixo das estatísticas
+  **ritmo** (PESSIMO/RUIM/MEDIO/BOM/EXCELENTE), o **modo de condução**
+  (Skill: GERENCIANDO PNEU, PRESSIONANDO ou NEUTRO) e a **volta atual** do piloto selecionado — na corrida de
+  1 até o total de voltas. A volta fica
+  travada quando o piloto abandonou ou finalizou. **No treino e na
+  classificação esses campos ficam só para leitura**, com aviso de que a
+  IA controla automaticamente (pneu, ritmo, volta, desgaste e DNF) — o
+  ritmo e o modo de condução já valem no ritmo real em todas as sessões,
+  mas só podem ser trocados na corrida. Abaixo das estatísticas
   o card mostra **o que fazer** — a recomendação da **IA de estratégia**
-  (a mesma do painel flutuante de controle do piloto, calculada num
-  helper compartilhado a partir de desgaste, volta e proximidade
-  simulada). Mudar aqui ou no painel flutuante dá no mesmo: os dois
-  editam o mesmo piloto e ficam sincronizados (o flutuante também tem o
-  campo de desgaste e o botão de DNF). São **5 compostos**:
+  (calculada num helper compartilhado a partir de desgaste, volta e
+  proximidade simulada). São **5 compostos**:
   S Macio, M Médio, H Duro, I Intermediário e W Chuva pesada (a torre
-  mostra a letra I em verde e W em azul). I e W só entram por escolha
-  manual nos selects — a largada padrão continua S/M/H por posição no
-  grid — e os valores de ritmo/desgaste deles são estimativas de
-  simulação (I +0,40 s/volta, W +0,85 s/volta).
-- **DNF manual (abandono)**: no card **Detalhe do piloto** (e no painel
-  flutuante) o botão **🏁 Marcar abandono (DNF)** tira o piloto da
+  mostra a letra I em verde e W em azul). Na corrida, I e W entram por
+  escolha manual nos selects e a largada padrão continua S/M/H por
+  posição no grid; no treino e na classificação a IA escolhe o composto
+  a cada saída dos boxes pelo clima da hora. Os valores de ritmo/desgaste
+  deles são estimativas de simulação (I +0,40 s/volta, W +0,85 s/volta).
+- **DNF manual (abandono, só na corrida)**: no card **Detalhe do piloto** o botão **🏁 Marcar abandono (DNF)** tira o piloto da
   classificação ativa usando a mesma flag de abandono do motor: ele para
   de correr, não registra novas voltas, não disputa posições e some da
   pista; a torre reordena os demais sozinha e ele passa a aparecer como
@@ -292,6 +312,32 @@ f1-race-control/
 7. **"Simular tudo"** também funciona: a sessão inteira é simulada em
    segundos e o resultado final mostra as melhores voltas de cada piloto.
 
+## Como testar a IA de treino/qualy, o pneu automático e a aderência
+
+1. Rode `npm run dev` e escolha **TL1** (tecla `1`). Dê play em velocidade
+   alta (100x ou 200x) e observe na torre: as primeiras saídas agora se
+   espalham pelos primeiros ~30% da sessão — no início quase todos com
+   **BOXES**, a pista vai enchendo aos poucos, sem todo mundo sair junto.
+   Reinicie (`R`) e repita: a ordem das saídas muda a cada sessão.
+2. Com a pista **molhada** (card **Estado da pista** → **Molhado**), dê play
+   no TL1: os pilotos saem de **Chuva pesada (W)** — confira a letra W na
+   torre. Troque para **Intermediário**: as próximas saídas passam a sair
+   de **I** (verde na torre). Volte para **Seco**: volta rápida de macio
+   (S) e long run de médio/duro (M/H).
+3. Escolha a **Qualy** (tecla `4`) e dê play: o HUD mostra a etapa (Q1, Q2,
+   Q3); os pilotos fazem tentativas curtas com saídas escalonadas e, ao
+   fim de cada etapa, os eliminados ficam nos boxes (Q1 corta para 16, Q2
+   para 10) mantendo a melhor volta. Com a pista molhada, as tentativas
+   saem de W/I em vez de S.
+4. Na **Corrida** (tecla `6`), clique num piloto e confira que dá para
+   trocar pneu, ritmo, modo de condução, volta, desgaste e DNF no card
+   **Detalhe do piloto**. No TL1 e na Qualy, os mesmos campos aparecem
+   desabilitados, com o aviso de IA automática.
+5. Aderência: numa sessão longa de treino, compare a melhor volta de um
+   piloto no início com a do fim da sessão — com a pista emborrachada as
+   voltas ficam até ~0,4 s mais rápidas. Com chuva, a melhora some
+   (pista lavada).
+
 ## Como testar a configuração de treinos
 
 1. Rode `npm run dev` e escolha **TL1** (tecla `1`).
@@ -369,26 +415,26 @@ f1-race-control/
 5. No treino, o card mostra também o stint atual, as voltas rápidas
    feitas e as restantes; na corrida, com o piloto finalizado, mostra o
    tempo de chegada.
-6. No mesmo card, troque o **pneu** (select com os 5 compostos), o
-   **ritmo** (select) e a **volta atual** (digite o número) do piloto
-   selecionado e veja a caixa **IA de estratégia** com o que fazer —
-   depois abra o painel flutuante do piloto na pista e confira que ele
-   mostra os mesmos valores e a mesma recomendação. Troque o pneu para
-   **Intermediário** e depois para **Chuva pesada** (no detalhe e no
-   painel flutuante) e confira a letra **I** (verde) e **W** (azul) na
-   torre de tempos.
-7. No mesmo card, digite `90` no campo de **desgaste** do pneu: a barra
+6. **Na Corrida** (tecla `6`), no mesmo card, troque o **pneu** (select com os 5 compostos), o
+   **ritmo** (select), o **modo de condução** (Skill) e a **volta atual** (digite o número) do piloto
+   selecionado e veja a caixa **IA de estratégia** com o que fazer.
+   Troque o pneu para **Intermediário** e depois para **Chuva pesada**
+   e confira a letra **I** (verde) e **W** (azul) na torre de tempos.
+   No **TL1** (tecla `1`) ou na **Qualy** (tecla `4`) esses campos estão
+   desabilitados e o card avisa que a IA controla automaticamente — os
+   valores mostrados são os que a IA escolheu.
+7. Na **Corrida**, no mesmo card, digite `90` no campo de **desgaste** do pneu: a barra
    de desgaste enche e a **IA de estratégia** passa a recomendar
    gerenciar/preservar; nas próximas voltas o piloto fica mais lento
    pelo desgaste, sem mudar os tempos já registrados. Digite `100` e
-   veja o agente de pit chamá-lo na volta seguinte (corrida).
-8. No mesmo card, clique em **🏁 Marcar abandono (DNF)**: o piloto some
+   veja o agente de pit chamá-lo na volta seguinte.
+8. Na **Corrida**, no mesmo card, clique em **🏁 Marcar abandono (DNF)**: o piloto some
    da pista, a torre reordena os demais e ele aparece como **DNF** no
    fim (e o card mostra "DNF" no lugar da posição). Ele não anda mais
    nem registra voltas; tente arrastar a linha dele na torre (modo
    ✎ Editar) — ela não arrasta. Clique em **↩ Remover abandono (DNF)**:
-   na corrida ele retoma do ponto onde parou; no treino ele volta aos
-   boxes e o agente pode mandá-lo sair de novo.
+   ele retoma do ponto onde parou. No treino e na qualificação o botão
+   de DNF fica desabilitado.
 9. Feche com o botão **✕** no card: volta o placeholder pedindo para
    clicar num piloto. O card **Eventos da sessão** não existe mais.
 

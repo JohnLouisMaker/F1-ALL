@@ -34,6 +34,7 @@ export function reset(practiceCfg?: PracticeConfig, opts?: ResetOpts): void {
   const meta = SES_META[S.session];
   S.type = meta.type;
   S.clock = 0;
+  S.grip = 0; // pista limpa: sem borracha no início da sessão
   S.ended = false;
   S.running = false;
   const isPractice = S.type === "practice";

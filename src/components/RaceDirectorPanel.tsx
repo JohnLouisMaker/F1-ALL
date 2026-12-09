@@ -56,6 +56,12 @@ export function RaceDirectorPanel({
   const pos = selectedCar ? o.indexOf(selectedCar) + 1 : 0;
   const leader = o[0] ?? null;
   const isRace = S.type === "race";
+  // Controles manuais por piloto (pneu, ritmo, volta, desgaste e DNF)
+  // só valem na corrida principal (Corrida e Sprint). No treino e na
+  // classificação a IA controla tudo sozinha: os campos viram só
+  // leitura. O estado manual da pista (seco/intermediário/molhado) não
+  // é controle por piloto e continua disponível em qualquer sessão.
+  const manualAllowed = isRace;
   const car = selectedCar;
 
   /** Chip de status: líder / na pista / boxes / volta de saída /
@@ -248,13 +254,15 @@ export function RaceDirectorPanel({
                     min={1}
                     {...(isRace ? { max: S.laps } : {})}
                     value={lapInput}
-                    disabled={lapFrozen}
+                    disabled={lapFrozen || !manualAllowed}
                     onChange={(e) => changeLap(e.target.value)}
                     aria-label="Volta atual"
                     title={
-                      lapFrozen
-                        ? "Volta congelada: piloto fora da disputa"
-                        : "Mudar a volta atual do piloto"
+                      !manualAllowed
+                        ? "Só na corrida: no treino e na classificação a IA controla a volta"
+                        : lapFrozen
+                          ? "Volta congelada: piloto fora da disputa"
+                          : "Mudar a volta atual do piloto"
                     }
                   />
                   <span className="driver-field-note">
@@ -269,9 +277,14 @@ export function RaceDirectorPanel({
                 <dd>
                   <select
                     value={car.tyre}
+                    disabled={!manualAllowed || car.retired || car.fin}
                     onChange={(e) => changeTyre(e.target.value)}
                     aria-label="Pneu"
-                    title="Trocar o pneu do piloto"
+                    title={
+                      !manualAllowed
+                        ? "Só na corrida: no treino e na classificação a IA escolhe o pneu"
+                        : "Trocar o pneu do piloto"
+                    }
                   >
                     <option value="S">Macio (S)</option>
                     <option value="M">Médio (M)</option>
@@ -285,13 +298,15 @@ export function RaceDirectorPanel({
                       min={0}
                       max={100}
                       value={Math.round(car.wear * 100)}
-                      disabled={car.retired || car.fin}
+                      disabled={!manualAllowed || car.retired || car.fin}
                       onChange={(e) => changeWear(e.target.value)}
                       aria-label="Desgaste do pneu em porcentagem"
                       title={
-                        car.retired || car.fin
-                          ? "Desgaste congelado: piloto fora da disputa"
-                          : "Editar o desgaste do pneu (0–100%)"
+                        !manualAllowed
+                          ? "Só na corrida: no treino e na classificação a IA controla o desgaste"
+                          : car.retired || car.fin
+                            ? "Desgaste congelado: piloto fora da disputa"
+                            : "Editar o desgaste do pneu (0–100%)"
                       }
                     />{" "}
                     % de desgaste
@@ -318,9 +333,14 @@ export function RaceDirectorPanel({
                 <dd>
                   <select
                     value={car.skill ?? "NEUTRO"}
+                    disabled={!manualAllowed}
                     onChange={(e) => changePace(e.target.value)}
                     aria-label="Skill: modo de condução"
-                    title="Trocar o modo de condução do piloto"
+                    title={
+                      !manualAllowed
+                        ? "Só na corrida: no treino e na classificação a IA controla o modo de condução"
+                        : "Trocar o modo de condução do piloto"
+                    }
                   >
                     {SKILLS.map((p) => (
                       <option key={p} value={p}>
@@ -335,15 +355,26 @@ export function RaceDirectorPanel({
                 <dd>
                   <select
                     value={car.pace ?? "MEDIO"}
+                    disabled={!manualAllowed}
                     onChange={(e) => changeRhythm(e.target.value)}
                     aria-label="Ritmo efetivo do piloto"
-                    title="Alterar o ritmo do piloto"
+                    title={
+                      !manualAllowed
+                        ? "Só na corrida: no treino e na classificação a IA controla o ritmo"
+                        : "Alterar o ritmo do piloto"
+                    }
                   >
                     {PACES.map((p) => <option key={p} value={p}>{PACE_LABELS[p]}</option>)}
                   </select>
                 </dd>
               </div>
             </dl>
+            {!isRace && (
+              <p className="driver-extra">
+                IA automática nesta sessão — pneu, ritmo, volta, desgaste
+                e DNF só podem ser mudados na corrida.
+              </p>
+            )}
             {!car.retired && (
               <div className="driver-lap">
                 <div className="driver-lapbar">
@@ -356,8 +387,14 @@ export function RaceDirectorPanel({
               type="button"
               className={`btn ${car.retired ? "soft" : "danger"}`}
               onClick={toggleDnf}
-              disabled={car.fin}
-              title={car.retired ? "Reintegrar piloto à sessão" : "Dar DNF ao piloto"}
+              disabled={car.fin || !manualAllowed}
+              title={
+                !manualAllowed
+                  ? "DNF manual só na corrida"
+                  : car.retired
+                    ? "Reintegrar piloto à sessão"
+                    : "Dar DNF ao piloto"
+              }
             >
               {car.retired ? "Reintegrar à sessão" : "Dar DNF"}
             </button>

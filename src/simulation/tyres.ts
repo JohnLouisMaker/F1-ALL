@@ -1,9 +1,12 @@
 // Compostos de pneu: ritmo e desgaste por volta.
-// I (intermediário) e W (chuva pesada) só entram por escolha manual do
-// usuário; os valores são estimativas de simulação — mais lentos que o
-// seco em pista seca, com desgaste intermediário. Não há física de
-// chuva por pneu além disso: o ritmo de chuva já existe via weatherPace.
-import type { Car, Tyre } from "../types";
+// I (intermediário) e W (chuva pesada) entram por escolha manual do
+// usuário na corrida e por escolha automática da IA no treino e na
+// classificação (chooseTyre); os valores são estimativas de simulação
+// — mais lentos que o seco em pista seca, com desgaste intermediário.
+// Não há física de chuva por pneu além disso: o ritmo de chuva já
+// existe via weatherPace.
+import type { Car, PracticeGoal, Tyre } from "../types";
+import { trackState, weather } from "./weather";
 
 /** Desgaste máximo editável (100% = pneu no fim da vida). O agente de
  *  pit já para com wear >= 1, então 100% força a parada na próxima
@@ -33,4 +36,21 @@ export function tyreWear(t: Tyre): number {
   if (t === "I") return 1 / 30;
   if (t === "W") return 1 / 40;
   return 1 / 45;
+}
+
+/** Escolha automática de composto pela condição atual da pista, usada
+ *  pela IA do treino livre e da classificação a cada saída dos boxes
+ *  (nunca pela largada da corrida nem pelo agente de pit, que seguem
+ *  o plano de estratégia). O estado manual da pista manda primeiro:
+ *  "molhado" é chuva pesada e "intermediario" é pista úmida. Sem
+ *  estado manual, vale o clima da sessão (chuva intensa → W, chuva
+ *  leve/moderada → I). Em pista seca, volta rápida vai de macio e
+ *  long run divide entre médio e duro, como no planejamento antigo. */
+export function chooseTyre(goal: PracticeGoal): Tyre {
+  if (trackState === "molhado") return "W";
+  if (trackState === "intermediario") return "I";
+  if (weather.cond === "chuva")
+    return weather.rainIntensity >= 0.7 ? "W" : "I";
+  if (goal === "longrun") return Math.random() < 0.6 ? "M" : "H";
+  return "S";
 }

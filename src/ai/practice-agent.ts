@@ -12,8 +12,8 @@ import type {
   PracticeGoal,
   PracticeState,
   PracticeStint,
-  Tyre,
 } from "../types";
+import { chooseTyre } from "../simulation/tyres";
 import { weather, weatherForecast, weatherTemps } from "../simulation/weather";
 
 const clamp = (v: number, a: number, b: number): number =>
@@ -70,9 +70,9 @@ export function planPractice(
         : goal === "longrun"
           ? 4 + Math.floor(Math.random() * 3)
           : 2 + Math.floor(Math.random() * 2);
-    const tyre: Tyre =
-      goal === "longrun" ? (Math.random() < 0.6 ? "M" : "H") : "S";
-    stints.push({ laps, tyre, goal });
+    // O composto NÃO é fixado aqui: a cada saída dos boxes a IA
+    // escolhe o pneu pelo clima da hora (chooseTyre, em exitPits).
+    stints.push({ laps, goal });
   }
   const lapBudget = lapBudgetFor(c, cfg);
   // Orçamento de voltas: enxuga o programa (do último stint para trás) até
@@ -92,13 +92,20 @@ export function planPractice(
     }
     if (stints.length > 1) stints[stints.length - 1].goal = "qualisim";
   }
-  // Horas planejadas de saída: início com movimento, meio espaçado e o
-  // último stint na correria final (~8 min antes do fim). Em sessão curta,
-  // a primeira saída vem mais cedo.
+  // Horas planejadas de saída: a primeira saída é espalhada pelos
+  // primeiros ~30% da sessão — ansiosos cedo, calmos depois, alguns
+  // esperando a pista evoluir —, o meio é espaçado e o último stint
+  // cai na correria final (~8 min antes do fim). O teto de 30% garante
+  // que ninguém fique parado tempo demais: todo mundo aproveita a
+  // sessão e cumpre o programa. Em sessão curta, a janela encolhe
+  // junto com a duração.
   const exits: number[] = [];
-  const early = Math.min(1, dur / 3600);
+  const firstWindow = Math.max(60, dur * 0.3 - 20);
   exits.push(
-    20 + Math.pow(Math.random(), 1.5) * 420 * early * (1.25 - eagerness * 0.45),
+    20 +
+      Math.pow(Math.random(), 1.3) *
+        firstWindow *
+        (1 - eagerness * 0.45),
   );
   for (let i = 1; i < stints.length - 1; i++) {
     exits.push(dur * (i / (stints.length - 1)) * 0.85 + rand(-120, 120));
@@ -139,9 +146,10 @@ export function planQualy(c: Car, dur: number): PracticeState {
   const n = dur < 900 ? 2 : Math.random() < 0.55 ? 2 : 3;
   const stints: PracticeStint[] = [];
   for (let i = 0; i < n; i++)
+    // O composto NÃO é fixado aqui: cada tentativa escolhe o pneu
+    // pelo clima da hora, na saída dos boxes (chooseTyre, em exitPits).
     stints.push({
       laps: 1 + Math.floor(Math.random() * 2),
-      tyre: "S",
       goal: "qualisim",
     });
   // Saídas escalonadas: a primeira cedo e espalhada (ninguém sai todo de
@@ -172,12 +180,14 @@ export function planQualy(c: Car, dur: number): PracticeState {
 }
 
 /** Decisão de saída dos boxes (chamada todo tick, só para carros nos boxes).
- * Sem alocação: recebe só números (relógio, duração, carros na pista). */
+ * Sem alocação: recebe só números (relógio, duração, carros na pista e
+ * aderência da pista). */
 export function practiceTick(
   c: Car,
   clock: number,
   dur: number,
   onTrack: number,
+  grip = 0,
 ): void {
   const pr = c.pr;
   if (!pr || pr.pit !== "in") return;
@@ -224,6 +234,20 @@ export function practiceTick(
     return;
   }
 
+  // Pista ainda sem borracha: os mais calmos esperam a aderência
+  // evoluir antes de gastar uma saída (só no treino — na classificação
+  // cada tentativa conta e a espera não vale o tempo perdido).
+  if (
+    !isQualy &&
+    grip < 0.25 &&
+    pr.eagerness < 0.4 &&
+    remaining > 1200 &&
+    !finalRush
+  ) {
+    pr.nextExitAt = clock + rand(60, 120);
+    return;
+  }
+
   // Pista muito quente: esperar um pouco (o stint já sai mais curto).
   if (track > 50 && remaining > 600) {
     pr.nextExitAt = clock + rand(45, 90);
@@ -241,7 +265,9 @@ export function practiceTick(
 function exitPits(c: Car, pr: PracticeState): void {
   const stint = pr.stints[pr.stint];
   pr.pit = "outlap";
-  c.tyre = stint.tyre;
+  // O composto é escolhido AGORA, pelo clima da hora (chooseTyre):
+  // se chover no meio do stint, a próxima saída já troca de pneu.
+  c.tyre = chooseTyre(stint.goal);
   c.wear = 0; // pneu novo
   // Pista quente: stint mais curto para preservar o pneu.
   const { track } = weatherTemps();

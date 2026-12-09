@@ -14,6 +14,7 @@ import {
   tempPace,
   tempWearFactor,
   updateWeather,
+  weather,
   weatherPace,
   weatherWearFactor,
 } from "./weather";
@@ -42,6 +43,7 @@ export const S: SessionState = {
   qualyParticipants: [],
   qualyStages: [],
   qualyFinalOrder: null,
+  grip: 0,
 };
 
 export const fmtTime = (s: number | null | undefined): string =>
@@ -157,6 +159,8 @@ export function paceForLap(c: Car): number {
       if (goal === "qualisim") t -= 0.15;
       else if (goal === "longrun") t += 0.25;
     }
+    // Pista emborrachada: mais aderência, volta mais rápida.
+    t -= S.grip * 0.4;
     return t;
   }
   const lapFrac = clamp(c.p / Math.max(1, S.laps), 0, 1);
@@ -171,6 +175,8 @@ export function paceForLap(c: Car): number {
     c.wear * 1.45 +
     gauss(0.075) +
     c.pitLoss;
+  // Pista emborrachada: mais aderência, volta mais rápida.
+  t -= S.grip * 0.4;
   // ar sujo (tráfego)
   if (c.traffic > 0) t += 0.18 * c.traffic;
   if (c.drs > 0) t -= 0.3 * c.drs; // DRS: perseguidor a menos de 1s ganha ritmo
@@ -187,6 +193,9 @@ export function step(dt: number): void {
   // (saída, volta rápida, entrada, nova tentativa).
   const hasPitProgram = isPractice || S.type === "qualy";
   if (updateWeather(dt)) S.wxChanged = true;
+  // Chuva lava a pista: a aderência cai enquanto chove.
+  if (weather.cond === "chuva")
+    S.grip = Math.max(0.2, S.grip - dt * 0.0002);
   if (isRace) directorRandomCheck(S, dt);
   if (!isRace && S.clock >= S.dur) {
     S.clock = S.dur;
@@ -224,7 +233,7 @@ export function step(dt: number): void {
     if (hasPitProgram && c.pr) {
       // Treino/classificação: a IA decide a saída dos boxes; parado lá,
       // não avança.
-      practiceTick(c, S.clock, S.dur, onTrack);
+      practiceTick(c, S.clock, S.dur, onTrack, S.grip);
       if (c.pr.pit === "in") {
         c.lt = paceForLap(c);
         continue;
@@ -286,6 +295,9 @@ export function step(dt: number): void {
 }
 
 export function onLap(c: Car, lap: number): void {
+  // A pista emborracha: cada volta completada aumenta a aderência
+  // (na chuva a borracha não assenta — a lavagem é feita em step()).
+  if (weather.cond !== "chuva") S.grip = Math.min(1, S.grip + 0.015);
   const isRace = S.type === "race";
   const skill = c.skill ?? "NEUTRO";
   const pace = c.pace ?? "MEDIO";
